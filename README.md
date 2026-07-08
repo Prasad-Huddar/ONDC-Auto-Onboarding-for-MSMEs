@@ -190,7 +190,6 @@ The application will be available at `http://localhost:8080`
 │   │   ├── ui/                     # Radix UI components (buttons, forms, etc.)
 │   │   ├── layout/                 # Layout components (AppLayout, etc.)
 │   │   ├── ai/                     # AI-related components
-│   │   └── (removed)               # AI chat assistant component (removed)
 │   ├── pages/                      # Route components (pages)
 │   │   ├── Index.tsx               # Home page
 │   │   ├── Dashboard.tsx           # Main dashboard
@@ -227,7 +226,6 @@ The application will be available at `http://localhost:8080`
 │   └── vite-env.d.ts               # Vite environment types
 ├── server/                         # Express API backend
 │   ├── routes/                     # API route handlers
-│   │   ├── (removed)               # AI assistant endpoints (removed)
 │   │   ├── api-testing.ts          # API testing routes
 │   │   ├── catalog.ts              # Catalog generation
 │   │   ├── compliance.ts           # Compliance checking
