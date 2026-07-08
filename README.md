@@ -36,64 +36,83 @@ Below is a visual representation of how an MSME merchant goes from registration 
 ### Interactive System Flow Chart
 
 ```mermaid
-graph LR
-    %% Style Definitions for clean, professional colors
-    classDef auth fill:#F3E8FF,stroke:#A855F7,stroke-width:2px,color:#6B21A8;
-    classDef step fill:#EFF6FF,stroke:#3B82F6,stroke-width:2px,color:#1E3A8A;
-    classDef comp fill:#ECFDF5,stroke:#10B981,stroke-width:2px,color:#065F46;
-    classDef db fill:#F8FAFC,stroke:#64748B,stroke-width:2px,color:#0F172A;
-    classDef live fill:#FEF2F2,stroke:#EF4444,stroke-width:2px,color:#991B1B;
+graph TD
+    %% Define Styles
+    classDef merchant fill:#ECEFF1,stroke:#37474F,stroke-width:2px,color:#263238;
+    classDef auth fill:#E1BEE7,stroke:#6A1B9A,stroke-width:2px,color:#4A148C;
+    classDef doc fill:#BBDEFB,stroke:#1565C0,stroke-width:2px,color:#0D47A1;
+    classDef ai fill:#C8E6C9,stroke:#2E7D32,stroke-width:2px,color:#1B5E20;
+    classDef comp fill:#FFE0B2,stroke:#EF6C00,stroke-width:2px,color:#E65100;
+    classDef test fill:#F3E5F5,stroke:#8E24AA,stroke-width:2px,color:#4A148C;
+    classDef deploy fill:#FFCDD2,stroke:#C62828,stroke-width:2px,color:#B71C1C;
+    classDef db fill:#CFD8DC,stroke:#455A64,stroke-width:2px,color:#263238;
+    classDef tax fill:#DCEDC8,stroke:#558B2F,stroke-width:2px,color:#1B5E20;
+    classDef bpp fill:#E8EAF6,stroke:#283593,stroke-width:2px,color:#1A237E;
 
-    %% Subgraphs for Phases
-    subgraph Phase1 ["1. Setup"]
-        A[Authentication] --> B[OCR Business Docs]
-    end
+    %% Node Definitions
+    A[MSME Merchant] -->|1. Sign Up or Login| B(Clerk Auth Service)
+    B -->|Session Created| C[Merchant Dashboard]
 
-    subgraph Phase2 ["2. AI Cataloging"]
-        C[AI Product Catalog] --> D[Taxonomy Mapping]
-    end
+    C -->|2. Upload Business Documents| D[Document Upload]
+    D -->|GST - PAN - FSSAI - Shop License| POCR[PaddleOCR Engine]
+    POCR -->|Extracts Fields and Confidence Score| DB[(PostgreSQL Database)]
+    POCR -->|Low Confidence| F[Manual Correction Review]
+    F -->|Corrected| DB
 
-    subgraph Phase3 ["3. Verification"]
-        E[Compliance Check] --> F[Generate BPP Config]
-    end
+    C -->|3. Product Catalog Creation| G[Upload 10 Product Images and Descriptions]
+    G -->|Image Analysis CV / Sharp| H[AI Catalog Generator]
+    G -->|Text Analysis NLP / Keywords| H
+    H -->|Auto-generates Product Listings| TM[Taxonomy Mapping Engine]
+    TM -->|Maps to ONDC Categories| DB
 
-    subgraph Phase4 ["4. Deploy"]
-        G[Sandbox Testing] --> H[Go-Live Registry]
-    end
+    C -->|4. Compliance Check| I[ONDC Compliance Engine]
+    I -->|Verifies Business Documents| DB
+    I -->|Verifies Product Catalog| DB
+    I -->|Verifies Taxonomy Mapping| DB
+    I --> J{Compliant?}
+    J -->|No| K[Show Compliance Action Items]
+    K -->|Fix and Retry| I
+    J -->|Yes| L[Compliance Report Generated]
 
-    %% Pipeline Connections
-    B --> C
-    D --> E
-    F --> G
+    L -->|5. Generate BPP Config| BPP[BPP Configuration Generator]
+    BPP -->|Stores BPP Config| DB
+    BPP -->|6. Test Integration| M[ONDC API Tester / Sandbox]
+    M -->|on_search on_select on_init on_confirm| N[(ONDC Gateway Sandbox)]
 
-    %% Central Database Node at bottom
-    DB[(PostgreSQL Database)]
+    M -->|7. Go Live| O[Production Deployment Engine]
+    O -->|Registers on Network| P[ONDC Network Registry]
 
-    %% Database connections
-    B -.->|Saves Docs| DB
-    C -.->|Saves Catalog| DB
-    D -.->|Saves Taxonomy| DB
-    DB -.->|Verifies Docs, Catalog & Taxonomy| E
-    F -.->|Saves BPP Config| DB
-    DB -.->|Reads BPP Config| G
-
-    %% Assign styles to nodes
-    class A auth;
-    class B,C,D,F,G step;
-    class E comp;
-    class H live;
+    %% Apply Styles
+    class A merchant;
+    class B,C auth;
+    class D,F doc;
+    class POCR doc;
+    class G,H ai;
+    class TM tax;
+    class I,J,K,L comp;
+    class BPP bpp;
+    class M,N test;
+    class O,P deploy;
     class DB db;
 ```
 
 ### Onboarding Steps Breakdown
-1. **Merchant Authentication**: Secure signup/login powered by **Clerk** ensures data isolation and security.
-2. **AI Document Processing**: Runs OCR (Tesseract / Google Vision) on merchant uploads. Business documents (like GSTIN, PAN, FSSAI, Shop License) are extracted, validated, and saved directly to the **PostgreSQL Database**.
-3. **AI Catalog Generation**: Automatically extracts product metadata, titles, and descriptions from images and files, then stores the generated product catalog in the **PostgreSQL Database**.
-4. **Taxonomy Mapping**: Maps the generated product catalog to the official ONDC taxonomy categories/subcategories to ensure standard registry structure.
-5. **Compliance Validation**: The compliance check engine reads and verifies the stored **Business Documents**, **Product Catalog**, and **Taxonomy Mapping** from the database to check against ONDC network policies.
-6. **BPP Configuration**: Once compliance passes, the system generates a tailored ONDC Seller App (BPP) profile configuration and stores it in the database.
-7. **Sandbox API Verification**: Simulated ONDC gateway tests the BPP configurations against the sandbox to verify API protocols (`on_search`, `on_select`, `on_init`, `on_confirm`).
-8. **One-Click Deploy**: Production deployment engine reads final configurations to deploy the BPP application live.
+
+1. **Sign Up / Login** — Secure authentication powered by **Clerk**. Creates an isolated merchant session with role-based access.
+
+2. **Upload Business Documents** — Merchant uploads GST certificate, PAN card, FSSAI license, and Shop & Establishment license. The **PaddleOCR Engine** automatically extracts key fields (registration numbers, names, validity dates) with confidence scoring. Extracted data is stored directly in **PostgreSQL**. Low-confidence extractions are routed to a manual correction screen.
+
+3. **Product Catalog Generation** — Merchant uploads up to **10 product images** along with text descriptions. The **AI Catalog Generator** uses Computer Vision (Sharp/CV) for image analysis and NLP/keyword extraction for text analysis to auto-generate structured product listings.
+
+4. **Taxonomy Mapping** — Generated product listings are automatically mapped to the official **ONDC taxonomy categories and subcategories** (e.g., F&B > Beverages, Electronics > Mobile Phones). Mapped catalog is stored in the database.
+
+5. **Compliance Check** — The **ONDC Compliance Engine** cross-validates three data sources from the database: Business Documents, Product Catalog, and Taxonomy Mapping. Failures generate a detailed action checklist; the merchant fixes issues and re-runs the check until fully compliant.
+
+6. **BPP Config Generator** — Once compliance passes, the system auto-generates the **Buyer-side Protocol Provider (BPP) configuration** including endpoints, signing keys, and network credentials. Config is saved to the database.
+
+7. **API Testing / Sandbox** — The generated BPP config is tested live against the **ONDC Gateway Sandbox**, simulating the complete transaction lifecycle: `on_search`, `on_select`, `on_init`, `on_confirm`.
+
+8. **Go Live** — On successful sandbox tests, the BPP app is packaged and registered with the **ONDC Network Registry**, making the merchant discoverable on the live ONDC network.
 
 ## Prerequisites
 
