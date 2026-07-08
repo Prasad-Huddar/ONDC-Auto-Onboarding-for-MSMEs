@@ -36,56 +36,53 @@ Below is a visual representation of how an MSME merchant goes from registration 
 ### Interactive System Flow Chart
 
 ```mermaid
-graph TD
-    %% Define Styles
-    classDef merchant fill:#ECEFF1,stroke:#37474F,stroke-width:2px,color:#263238;
-    classDef auth fill:#E1BEE7,stroke:#6A1B9A,stroke-width:2px,color:#4A148C;
-    classDef doc fill:#BBDEFB,stroke:#1565C0,stroke-width:2px,color:#0D47A1;
-    classDef ai fill:#C8E6C9,stroke:#2E7D32,stroke-width:2px,color:#1B5E20;
-    classDef taxonomy fill:#E0F7FA,stroke:#00838F,stroke-width:2px,color:#006064;
-    classDef comp fill:#FFE0B2,stroke:#EF6C00,stroke-width:2px,color:#E65100;
-    classDef bpp fill:#FFF9C4,stroke:#FBC02D,stroke-width:2px,color:#F57F17;
-    classDef test fill:#F3E5F5,stroke:#8E24AA,stroke-width:2px,color:#4A148C;
-    classDef deploy fill:#FFCDD2,stroke:#C62828,stroke-width:2px,color:#B71C1C;
-    classDef db fill:#CFD8DC,stroke:#455A64,stroke-width:2px,color:#263238;
+graph LR
+    %% Style Definitions for clean, professional colors
+    classDef auth fill:#F3E8FF,stroke:#A855F7,stroke-width:2px,color:#6B21A8;
+    classDef step fill:#EFF6FF,stroke:#3B82F6,stroke-width:2px,color:#1E3A8A;
+    classDef comp fill:#ECFDF5,stroke:#10B981,stroke-width:2px,color:#065F46;
+    classDef db fill:#F8FAFC,stroke:#64748B,stroke-width:2px,color:#0F172A;
+    classDef live fill:#FEF2F2,stroke:#EF4444,stroke-width:2px,color:#991B1B;
 
-    %% Node Definitions
-    A[MSME Merchant] -->|1. Authenticates| B(Clerk Auth Service)
-    B -->|Creates Session| C[Merchant Dashboard]
-    
-    C -->|2. Uploads Documents| D[OCR Extraction Engine]
-    D -->|Saves Business Docs| E[(PostgreSQL Database)]
-    
-    C -->|3. Catalog Creation| F[AI Catalog Generator]
-    F -->|Saves Product Catalog| E
-    
-    F -->|4. Next| G[Taxonomy Mapping Service]
-    G -->|Saves Taxonomy Mapping| E
-    
-    C -->|5. Runs Compliance| H[ONDC Compliance Check Engine]
-    E -->|Verifies Docs, Catalog & Taxonomy| H
-    
-    H -->|6. If Compliant| I[Generate BPP Configuration]
-    I -->|Saves BPP Config| E
-    
-    C -->|7. Runs Sandbox Tests| J[ONDC API Tester / Sandbox]
-    J -->|Reads BPP Config| E
-    J -->|Simulates on_search, on_select, on_init, on_confirm| K[(ONDC Gateway Sandbox)]
-    
-    C -->|8. Go Live| L[Production Deployment Engine]
-    L -->|Deploys Seller Node App| M[ONDC Network Registry]
+    %% Subgraphs for Phases
+    subgraph Phase1 ["1. Setup"]
+        A[Authentication] --> B[OCR Business Docs]
+    end
 
-    %% Apply Styles
-    class A merchant;
-    class B,C auth;
-    class D doc;
-    class F ai;
-    class G taxonomy;
-    class H comp;
-    class I bpp;
-    class J,K test;
-    class L,M deploy;
-    class E db;
+    subgraph Phase2 ["2. AI Cataloging"]
+        C[AI Product Catalog] --> D[Taxonomy Mapping]
+    end
+
+    subgraph Phase3 ["3. Verification"]
+        E[Compliance Check] --> F[Generate BPP Config]
+    end
+
+    subgraph Phase4 ["4. Deploy"]
+        G[Sandbox Testing] --> H[Go-Live Registry]
+    end
+
+    %% Pipeline Connections
+    B --> C
+    D --> E
+    F --> G
+
+    %% Central Database Node at bottom
+    DB[(PostgreSQL Database)]
+
+    %% Database connections
+    B -.->|Saves Docs| DB
+    C -.->|Saves Catalog| DB
+    D -.->|Saves Taxonomy| DB
+    DB -.->|Verifies Docs, Catalog & Taxonomy| E
+    F -.->|Saves BPP Config| DB
+    DB -.->|Reads BPP Config| G
+
+    %% Assign styles to nodes
+    class A auth;
+    class B,C,D,F,G step;
+    class E comp;
+    class H live;
+    class DB db;
 ```
 
 ### Onboarding Steps Breakdown
