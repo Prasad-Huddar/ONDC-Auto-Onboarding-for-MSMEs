@@ -42,7 +42,9 @@ graph TD
     classDef auth fill:#E1BEE7,stroke:#6A1B9A,stroke-width:2px,color:#4A148C;
     classDef doc fill:#BBDEFB,stroke:#1565C0,stroke-width:2px,color:#0D47A1;
     classDef ai fill:#C8E6C9,stroke:#2E7D32,stroke-width:2px,color:#1B5E20;
+    classDef taxonomy fill:#E0F7FA,stroke:#00838F,stroke-width:2px,color:#006064;
     classDef comp fill:#FFE0B2,stroke:#EF6C00,stroke-width:2px,color:#E65100;
+    classDef bpp fill:#FFF9C4,stroke:#FBC02D,stroke-width:2px,color:#F57F17;
     classDef test fill:#F3E5F5,stroke:#8E24AA,stroke-width:2px,color:#4A148C;
     classDef deploy fill:#FFCDD2,stroke:#C62828,stroke-width:2px,color:#B71C1C;
     classDef db fill:#CFD8DC,stroke:#455A64,stroke-width:2px,color:#263238;
@@ -52,43 +54,49 @@ graph TD
     B -->|Creates Session| C[Merchant Dashboard]
     
     C -->|2. Uploads Documents| D[OCR Extraction Engine]
-    D -->|GSTIN, PAN, FSSAI, Shop License| E[(PostgreSQL Database)]
-    D -->|Fails/Low Confidence| F[Manual Correction Review]
+    D -->|Saves Business Docs| E[(PostgreSQL Database)]
     
-    C -->|3. Catalog Creation| G[AI Catalog Generator]
-    G -->|Image Analysis: CV / Sharp| H[Product Meta Extraction]
-    G -->|Text Analysis: NLP / Keywords| H
-    H -->|ONDC Taxonomy Mapping| E
+    C -->|3. Catalog Creation| F[AI Catalog Generator]
+    F -->|Saves Product Catalog| E
     
-    C -->|4. Runs Compliance| I[ONDC Compliance Engine]
-    I -->|Validates Metadata, Policies & Docs| J{Compliant?}
-    J -->|No| K[Show Compliance Action Items]
-    J -->|Yes| L[Generate ONDC Manifest]
+    F -->|4. Next| G[Taxonomy Mapping Service]
+    G -->|Saves Taxonomy Mapping| E
     
-    C -->|5. Runs Tests| M[ONDC API Tester / Sandbox]
-    M -->|Simulates on_search, on_select, on_init, on_confirm| N[(ONDC Gateway Sandbox)]
+    C -->|5. Runs Compliance| H[ONDC Compliance Check Engine]
+    E -->|Verifies Docs, Catalog & Taxonomy| H
     
-    C -->|6. Go Live| O[Production Deployment Engine]
-    O -->|Generates BPP Node.js Config| P[ONDC Network Registry]
+    H -->|6. If Compliant| I[Generate BPP Configuration]
+    I -->|Saves BPP Config| E
+    
+    C -->|7. Runs Sandbox Tests| J[ONDC API Tester / Sandbox]
+    J -->|Reads BPP Config| E
+    J -->|Simulates on_search, on_select, on_init, on_confirm| K[(ONDC Gateway Sandbox)]
+    
+    C -->|8. Go Live| L[Production Deployment Engine]
+    L -->|Deploys Seller Node App| M[ONDC Network Registry]
 
     %% Apply Styles
     class A merchant;
     class B,C auth;
-    class D,F doc;
-    class G,H ai;
-    class I,J,K,L comp;
-    class M,N test;
-    class O,P deploy;
+    class D doc;
+    class F ai;
+    class G taxonomy;
+    class H comp;
+    class I bpp;
+    class J,K test;
+    class L,M deploy;
     class E db;
 ```
 
 ### Onboarding Steps Breakdown
 1. **Merchant Authentication**: Secure signup/login powered by **Clerk** ensures data isolation and security.
-2. **AI Document Processing**: Automates document validation by running OCR on merchant uploads. Relevant fields (like GSTIN, tax registration, license numbers) are automatically extracted, validated, and stored.
-3. **AI Catalog Generation**: Recommends category, maps products to the official ONDC taxonomy, and automatically creates structured product listings from descriptions and images.
-4. **Compliance Validation**: Scans merchant profile, catalog, and documents to ensure adherence to ONDC policies (tax, refund rules, catalog schema completeness) before attempting live integration.
-5. **Sandbox API Verification**: A developer interface simulating gateway protocol responses (`on_search`, `on_select`, `on_init`, `on_confirm`) to verify that the generated BPP integration is robust.
-6. **One-Click Deploy**: Packages the configured BPP app for serverless or container deployment to go live on the registry.
+2. **AI Document Processing**: Runs OCR (Tesseract / Google Vision) on merchant uploads. Business documents (like GSTIN, PAN, FSSAI, Shop License) are extracted, validated, and saved directly to the **PostgreSQL Database**.
+3. **AI Catalog Generation**: Automatically extracts product metadata, titles, and descriptions from images and files, then stores the generated product catalog in the **PostgreSQL Database**.
+4. **Taxonomy Mapping**: Maps the generated product catalog to the official ONDC taxonomy categories/subcategories to ensure standard registry structure.
+5. **Compliance Validation**: The compliance check engine reads and verifies the stored **Business Documents**, **Product Catalog**, and **Taxonomy Mapping** from the database to check against ONDC network policies.
+6. **BPP Configuration**: Once compliance passes, the system generates a tailored ONDC Seller App (BPP) profile configuration and stores it in the database.
+7. **Sandbox API Verification**: Simulated ONDC gateway tests the BPP configurations against the sandbox to verify API protocols (`on_search`, `on_select`, `on_init`, `on_confirm`).
+8. **One-Click Deploy**: Production deployment engine reads final configurations to deploy the BPP application live.
 
 ## Prerequisites
 
