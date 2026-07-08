@@ -1,6 +1,10 @@
 {
   "name": "fusion-starter",
   "private": true,
+  "author": "Prasad Huddar <prasadhuddar@3021@gmail.com>",
+  "contributors": [
+    "Prasad Huddar <prasadhuddar@3021@gmail.com>"
+  ],
   "type": "module",
   "pkg": {
     "assets": [

@@ -25,6 +25,44 @@ A production-ready AI-powered platform that automates ONDC onboarding for Micro,
 - **NLP**: Keyword extraction and pattern matching for catalog generation
 - **UI**: Radix UI + TailwindCSS 3 + Lucide React icons
 
+## Flow Architecture
+
+Below is the architectural flow diagram representing how an MSME merchant goes from registration to live on the ONDC network using the Auto-Onboarding system.
+
+```mermaid
+graph TD
+    A[MSME Merchant] -->|1. Authenticates| B(Clerk Auth Service)
+    B -->|Creates Session| C[Merchant Dashboard]
+    
+    C -->|2. Uploads Documents| D[OCR Extraction Engine]
+    D -->|GSTIN, PAN, FSSAI, Shop License| E[(PostgreSQL Database)]
+    D -->|Fails/Low Confidence| F[Manual Correction Review]
+    
+    C -->|3. Catalog Creation| G[AI Catalog Generator]
+    G -->|Image Analysis: CV / Sharp| H[Product Meta Extraction]
+    G -->|Text Analysis: NLP / Keywords| H
+    H -->|ONDC Taxonomy Mapping| E
+    
+    C -->|4. Runs Compliance| I[ONDC Compliance Engine]
+    I -->|Validates Metadata, Policies & Docs| J{Compliant?}
+    J -->|No| K[Show Compliance Action Items]
+    J -->|Yes| L[Generate ONDC Manifest]
+    
+    C -->|5. Runs Tests| M[ONDC API Tester / Sandbox]
+    M -->|Simulates on_search, on_select, on_init, on_confirm| N[(ONDC Gateway Sandbox)]
+    
+    C -->|6. Go Live| O[Production Deployment Engine]
+    O -->|Generates BPP Node.js Config| P[ONDC Network Registry]
+```
+
+### Onboarding Steps Breakdown
+1. **Merchant Authentication**: Secure signup/login powered by **Clerk** ensures data isolation and security.
+2. **AI Document Processing**: Automates document validation by running OCR on merchant uploads. Relevant fields (like GSTIN, tax registration, license numbers) are automatically extracted, validated, and stored.
+3. **AI Catalog Generation**: Recommends category, maps products to the official ONDC taxonomy, and automatically creates structured product listings from descriptions and images.
+4. **Compliance Validation**: Scans merchant profile, catalog, and documents to ensure adherence to ONDC policies (tax, refund rules, catalog schema completeness) before attempting live integration.
+5. **Sandbox API Verification**: A developer interface simulating gateway protocol responses (`on_search`, `on_select`, `on_init`, `on_confirm`) to verify that the generated BPP integration is robust.
+6. **One-Click Deploy**: Packages the configured BPP app for serverless or container deployment to go live on the registry.
+
 ## Prerequisites
 
 - Node.js 18+ and pnpm
@@ -282,11 +320,11 @@ Make sure to set:
 - **1000+ Products** - Can generate catalogs for 1000+ products
 - **70% Time Saved** - Reduces onboarding from weeks to hours
 
+## Contributors
+
+- **Prasad Huddar** (<prasadhuddar@3021@gmail.com>) - Lead Creator & Architect
+
 ## License
 
 MIT
-
-## Author
-
-Prasad Huddar
 
