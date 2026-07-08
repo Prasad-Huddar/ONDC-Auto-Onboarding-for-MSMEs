@@ -1,0 +1,279 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="690" viewBox="0 0 1060 690" font-family="'Segoe UI', Arial, sans-serif">
+
+  <!-- Background -->
+  <rect width="1060" height="690" fill="#0E0E1C" rx="0"/>
+
+  <!-- ─── Gradient Definitions ─── -->
+  <defs>
+    <linearGradient id="gPurple" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6"/><stop offset="100%" stop-color="#5B21B6"/>
+    </linearGradient>
+    <linearGradient id="gBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="gTeal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06B6D4"/><stop offset="100%" stop-color="#0E7490"/>
+    </linearGradient>
+    <linearGradient id="gGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22C55E"/><stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+    <linearGradient id="gLime" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A3E635"/><stop offset="100%" stop-color="#4D7C0F"/>
+    </linearGradient>
+    <linearGradient id="gOrange" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FB923C"/><stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="gIndigo" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#818CF8"/><stop offset="100%" stop-color="#3730A3"/>
+    </linearGradient>
+    <linearGradient id="gPink" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F472B6"/><stop offset="100%" stop-color="#9D174D"/>
+    </linearGradient>
+    <linearGradient id="gRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F87171"/><stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+    <linearGradient id="gDB" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7C8FA6"/><stop offset="100%" stop-color="#2D3A4A"/>
+    </linearGradient>
+    <marker id="arrowW" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="rgba(255,255,255,0.75)"/>
+    </marker>
+    <marker id="arrowD" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="rgba(148,163,184,0.8)"/>
+    </marker>
+  </defs>
+
+  <!-- ─── TITLE ─── -->
+  <text x="530" y="36" text-anchor="middle" fill="white" font-size="18" font-weight="700" letter-spacing="0.3">ONDC AI Auto-Onboarding for MSMEs — System Architecture</text>
+  <line x1="120" y1="44" x2="940" y2="44" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+
+  <!-- ═══════════════════════════════════════
+       ROW 1  (y: 58 – 190)
+       ═══════════════════════════════════════ -->
+
+  <!-- ── Card 1 · Sign Up / Login ── -->
+  <rect x="18" y="58" width="165" height="132" rx="12" fill="url(#gPurple)"/>
+  <rect x="18" y="58" width="165" height="132" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="100" y="80"  text-anchor="middle" fill="rgba(220,200,255,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 1</text>
+  <text x="100" y="97"  text-anchor="middle" fill="white" font-size="13" font-weight="700">Sign Up / Login</text>
+  <line x1="30" y1="104" x2="170" y2="104" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="100" y="118" text-anchor="middle" fill="rgba(220,200,255,0.9)" font-size="10">Clerk Auth Service</text>
+  <!-- user icon -->
+  <circle cx="100" cy="146" r="8"  fill="rgba(255,255,255,0.25)"/>
+  <circle cx="100" cy="143" r="4"  fill="rgba(255,255,255,0.8)"/>
+  <path d="M90 156 Q100 150 110 156" stroke="rgba(255,255,255,0.8)" stroke-width="1.5" fill="none"/>
+  <text x="100" y="178" text-anchor="middle" fill="rgba(200,180,255,0.7)" font-size="8.5">Session Created</text>
+
+  <!-- ── Arrow 1→2 ── -->
+  <line x1="183" y1="124" x2="224" y2="124" stroke="rgba(255,255,255,0.6)" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <!-- ── Card 2 · Upload Business Docs ── -->
+  <rect x="226" y="58" width="192" height="132" rx="12" fill="url(#gBlue)"/>
+  <rect x="226" y="58" width="192" height="132" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="322" y="80"  text-anchor="middle" fill="rgba(186,224,255,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 2</text>
+  <text x="322" y="97"  text-anchor="middle" fill="white" font-size="13" font-weight="700">Upload Business Docs</text>
+  <line x1="236" y1="104" x2="408" y2="104" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="252" y="119" fill="rgba(200,226,255,0.9)" font-size="10">▸ GST Certificate</text>
+  <text x="252" y="133" fill="rgba(200,226,255,0.9)" font-size="10">▸ PAN Card</text>
+  <text x="252" y="147" fill="rgba(200,226,255,0.9)" font-size="10">▸ FSSAI License</text>
+  <text x="252" y="161" fill="rgba(200,226,255,0.9)" font-size="10">▸ Shop &amp; Est. License</text>
+  <text x="322" y="178" text-anchor="middle" fill="rgba(180,214,255,0.65)" font-size="8.5">Sent to PaddleOCR →</text>
+
+  <!-- ── Arrow 2→3 ── -->
+  <line x1="418" y1="124" x2="456" y2="124" stroke="rgba(255,255,255,0.6)" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <!-- ── Card 3 · PaddleOCR Engine ── -->
+  <rect x="458" y="58" width="188" height="132" rx="12" fill="url(#gTeal)"/>
+  <rect x="458" y="58" width="188" height="132" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="552" y="80"  text-anchor="middle" fill="rgba(180,245,255,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">OCR ENGINE</text>
+  <text x="552" y="97"  text-anchor="middle" fill="white" font-size="13" font-weight="700">PaddleOCR Engine</text>
+  <line x1="468" y1="104" x2="636" y2="104" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="552" y="119" text-anchor="middle" fill="rgba(200,245,255,0.9)" font-size="10">Extracts: Name · Reg No.</text>
+  <text x="552" y="133" text-anchor="middle" fill="rgba(200,245,255,0.9)" font-size="10">Validity · Confidence Score</text>
+  <!-- scan lines -->
+  <line x1="485" y1="148" x2="619" y2="148" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
+  <line x1="485" y1="153" x2="619" y2="153" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  <line x1="485" y1="158" x2="619" y2="158" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
+  <text x="552" y="178" text-anchor="middle" fill="rgba(255,240,160,0.8)" font-size="8.5">Low confidence → Manual Review</text>
+
+  <!-- ── Arrow 3 → DB (dotted) ── -->
+  <line x1="646" y1="107" x2="768" y2="107" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="6,4" marker-end="url(#arrowD)"/>
+  <text x="707" y="100" text-anchor="middle" fill="#94A3B8" font-size="8.5">stores extracted data</text>
+
+  <!-- ═══════════════════════════════════════
+       DB CYLINDER  (right side, spans rows 1–2)
+       ═══════════════════════════════════════ -->
+  <!-- body -->
+  <rect x="770" y="86" width="132" height="210" rx="6" fill="url(#gDB)"/>
+  <!-- top cap -->
+  <ellipse cx="836" cy="86" rx="66" ry="16" fill="#8DA6BB"/>
+  <ellipse cx="836" cy="86" rx="66" ry="16" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+  <!-- bottom cap -->
+  <ellipse cx="836" cy="296" rx="66" ry="16" fill="#3A4F62"/>
+  <!-- inner lines -->
+  <ellipse cx="836" cy="110" rx="60" ry="11" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <ellipse cx="836" cy="130" rx="60" ry="11" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+  <text x="836" y="172" text-anchor="middle" fill="white" font-size="15" font-weight="700">PostgreSQL</text>
+  <text x="836" y="192" text-anchor="middle" fill="white" font-size="13">Database</text>
+  <!-- DB tag -->
+  <rect x="805" y="205" width="62" height="22" rx="5" fill="rgba(255,255,255,0.12)"/>
+  <text x="836" y="220" text-anchor="middle" fill="rgba(200,230,255,0.8)" font-size="9.5" font-weight="600">PostgreSQL</text>
+  <text x="836" y="260" text-anchor="middle" fill="rgba(180,200,220,0.6)" font-size="8.5">Stores all data:</text>
+  <text x="836" y="272" text-anchor="middle" fill="rgba(180,200,220,0.6)" font-size="8.5">docs · catalog · config</text>
+
+  <!-- ═══════════════════════════════════════
+       ROW 2  (y: 218 – 360)
+       ═══════════════════════════════════════ -->
+
+  <!-- ── Vertical connector: Auth → Catalog (via Dashboard) ── -->
+  <line x1="100" y1="190" x2="100" y2="218" stroke="rgba(255,255,255,0.35)" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrowW)"/>
+  <text x="110" y="208" fill="rgba(255,255,255,0.4)" font-size="8">via Dashboard</text>
+
+  <!-- ── Card 4 · Product Catalog Generation ── -->
+  <rect x="18" y="220" width="218" height="140" rx="12" fill="url(#gGreen)"/>
+  <rect x="18" y="220" width="218" height="140" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="127" y="242" text-anchor="middle" fill="rgba(190,255,210,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 3</text>
+  <text x="127" y="259" text-anchor="middle" fill="white" font-size="13" font-weight="700">Catalog Generation</text>
+  <line x1="28" y1="266" x2="226" y2="266" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="127" y="281" text-anchor="middle" fill="rgba(210,255,225,0.9)" font-size="10">Upload 10 Product Images</text>
+  <text x="127" y="295" text-anchor="middle" fill="rgba(210,255,225,0.9)" font-size="10">+ Text Descriptions</text>
+  <text x="127" y="313" text-anchor="middle" fill="rgba(230,255,238,0.75)" font-size="9.5">AI Catalog Generator</text>
+  <text x="127" y="326" text-anchor="middle" fill="rgba(230,255,238,0.65)" font-size="9">NLP · Computer Vision · Sharp</text>
+  <text x="127" y="348" text-anchor="middle" fill="rgba(200,255,215,0.6)" font-size="8.5">Auto-generates product listings →</text>
+
+  <!-- ── Arrow 4→5 ── -->
+  <line x1="236" y1="290" x2="278" y2="290" stroke="rgba(255,255,255,0.6)" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <!-- ── Card 5 · Taxonomy Mapping ── -->
+  <rect x="280" y="220" width="200" height="140" rx="12" fill="url(#gLime)"/>
+  <rect x="280" y="220" width="200" height="140" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="380" y="242" text-anchor="middle" fill="rgba(20,50,0,0.8)" font-size="9.5" font-weight="700" letter-spacing="1">STEP 4</text>
+  <text x="380" y="259" text-anchor="middle" fill="#1A2E00" font-size="13" font-weight="700">Taxonomy Mapping</text>
+  <line x1="290" y1="266" x2="470" y2="266" stroke="rgba(0,0,0,0.12)" stroke-width="1"/>
+  <text x="380" y="281" text-anchor="middle" fill="#1A3000" font-size="10">Maps to ONDC categories</text>
+  <text x="380" y="298" text-anchor="middle" fill="#1E3800" font-size="9.5">F&amp;B → Beverages</text>
+  <text x="380" y="312" text-anchor="middle" fill="#1E3800" font-size="9.5">Electronics → Mobile Phones</text>
+  <text x="380" y="326" text-anchor="middle" fill="#1E3800" font-size="9.5">Fashion → Clothing &amp; Bags</text>
+  <text x="380" y="348" text-anchor="middle" fill="rgba(20,60,0,0.7)" font-size="8.5">Stored to DB →</text>
+
+  <!-- ── Arrow 5 → DB (dotted, diagonal) ── -->
+  <line x1="480" y1="278" x2="768" y2="210" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="6,4" marker-end="url(#arrowD)"/>
+  <text x="640" y="232" text-anchor="middle" fill="#94A3B8" font-size="8.5">stores mapped catalog</text>
+
+  <!-- ── Vertical connector: Catalog → Compliance ── -->
+  <line x1="127" y1="360" x2="127" y2="400" stroke="rgba(255,255,255,0.5)" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <!-- ═══════════════════════════════════════
+       ROW 3  (y: 402 – 565)
+       ═══════════════════════════════════════ -->
+
+  <!-- ── Card 6 · Compliance Check ── -->
+  <rect x="18" y="402" width="210" height="156" rx="12" fill="url(#gOrange)"/>
+  <rect x="18" y="402" width="210" height="156" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="123" y="424" text-anchor="middle" fill="rgba(255,230,200,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 5</text>
+  <text x="123" y="441" text-anchor="middle" fill="white" font-size="13" font-weight="700">Compliance Check</text>
+  <line x1="28" y1="448" x2="218" y2="448" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="38" y="465" fill="rgba(190,255,190,1)" font-size="10" font-weight="600">✓ Business Documents</text>
+  <text x="38" y="482" fill="rgba(190,255,190,1)" font-size="10" font-weight="600">✓ Product Catalog</text>
+  <text x="38" y="499" fill="rgba(190,255,190,1)" font-size="10" font-weight="600">✓ Taxonomy Mapping</text>
+  <line x1="28" y1="508" x2="218" y2="508" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  <text x="123" y="524" text-anchor="middle" fill="white" font-size="9.5">Reads from DB · Verifies all 3</text>
+  <text x="123" y="540" text-anchor="middle" fill="white" font-size="10" font-weight="700">Result: Pass ✅ / Fail ❌</text>
+  <text x="123" y="551" text-anchor="middle" fill="rgba(255,230,190,0.65)" font-size="8">Fail → Fix &amp; Retry loop</text>
+
+  <!-- DB → Compliance read dotted line -->
+  <line x1="770" y1="260" x2="240" y2="480" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrowD)"/>
+  <text x="545" y="342" text-anchor="middle" fill="#94A3B8" font-size="8.5" transform="rotate(-22,545,342)">reads &amp; verifies from DB</text>
+
+  <!-- ── Arrow 6→7 ── -->
+  <line x1="228" y1="480" x2="268" y2="480" stroke="rgba(255,255,255,0.6)" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <!-- ── Card 7 · BPP Config Generator ── -->
+  <rect x="270" y="402" width="188" height="156" rx="12" fill="url(#gIndigo)"/>
+  <rect x="270" y="402" width="188" height="156" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="364" y="424" text-anchor="middle" fill="rgba(210,212,255,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 6</text>
+  <text x="364" y="441" text-anchor="middle" fill="white" font-size="13" font-weight="700">BPP Config Generator</text>
+  <line x1="280" y1="448" x2="448" y2="448" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="364" y="464" text-anchor="middle" fill="rgba(210,212,255,0.9)" font-size="10">Auto-generates BPP config</text>
+  <text x="364" y="479" text-anchor="middle" fill="rgba(210,212,255,0.85)" font-size="10">▸ Endpoints</text>
+  <text x="364" y="493" text-anchor="middle" fill="rgba(210,212,255,0.85)" font-size="10">▸ Signing Keys</text>
+  <text x="364" y="507" text-anchor="middle" fill="rgba(210,212,255,0.85)" font-size="10">▸ Network Credentials</text>
+  <!-- config file icon -->
+  <rect x="338" y="520" width="15" height="20" rx="2" fill="rgba(255,255,255,0.25)"/>
+  <line x1="341" y1="526" x2="350" y2="526" stroke="white" stroke-width="1" opacity="0.6"/>
+  <line x1="341" y1="530" x2="350" y2="530" stroke="white" stroke-width="1" opacity="0.6"/>
+  <line x1="341" y1="534" x2="350" y2="534" stroke="white" stroke-width="1" opacity="0.6"/>
+  <text x="358" y="534" fill="rgba(210,212,255,0.7)" font-size="8.5">config stored to DB</text>
+
+  <!-- BPP → DB dotted -->
+  <line x1="458" y1="440" x2="768" y2="265" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#arrowD)"/>
+  <text x="625" y="325" text-anchor="middle" fill="#94A3B8" font-size="8.5" transform="rotate(-33,625,325)">stores BPP config</text>
+
+  <!-- ── Arrow 7→8 ── -->
+  <line x1="458" y1="480" x2="496" y2="480" stroke="rgba(255,255,255,0.6)" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <!-- ── Card 8 · API Testing / Sandbox ── -->
+  <rect x="498" y="402" width="196" height="156" rx="12" fill="url(#gPink)"/>
+  <rect x="498" y="402" width="196" height="156" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="596" y="424" text-anchor="middle" fill="rgba(255,210,232,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 7</text>
+  <text x="596" y="441" text-anchor="middle" fill="white" font-size="13" font-weight="700">API Testing / Sandbox</text>
+  <line x1="508" y1="448" x2="684" y2="448" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="596" y="464" text-anchor="middle" fill="rgba(255,220,238,0.9)" font-size="10">ONDC Gateway Sandbox</text>
+  <text x="596" y="480" text-anchor="middle" fill="rgba(255,210,232,0.85)" font-size="10">▸ on_search</text>
+  <text x="596" y="494" text-anchor="middle" fill="rgba(255,210,232,0.85)" font-size="10">▸ on_select</text>
+  <text x="596" y="508" text-anchor="middle" fill="rgba(255,210,232,0.85)" font-size="10">▸ on_init · on_confirm</text>
+  <text x="596" y="528" text-anchor="middle" fill="rgba(255,230,242,0.65)" font-size="8.5">Validates full txn lifecycle</text>
+  <text x="596" y="544" text-anchor="middle" fill="rgba(255,230,242,0.65)" font-size="8.5">before going live →</text>
+
+  <!-- ── Arrow 8→9 ── -->
+  <line x1="694" y1="480" x2="732" y2="480" stroke="rgba(255,255,255,0.6)" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <!-- ── Card 9 · Go Live ── -->
+  <rect x="734" y="402" width="188" height="156" rx="12" fill="url(#gRed)"/>
+  <rect x="734" y="402" width="188" height="156" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="828" y="424" text-anchor="middle" fill="rgba(255,210,210,0.75)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 8</text>
+  <text x="828" y="441" text-anchor="middle" fill="white" font-size="14" font-weight="700">🚀 Go Live</text>
+  <line x1="744" y1="448" x2="912" y2="448" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="828" y="465" text-anchor="middle" fill="rgba(255,210,210,0.9)" font-size="11" font-weight="600">ONDC Network Registry</text>
+  <text x="828" y="483" text-anchor="middle" fill="rgba(255,220,220,0.85)" font-size="10">Merchant registered</text>
+  <text x="828" y="497" text-anchor="middle" fill="rgba(255,220,220,0.85)" font-size="10">on live ONDC network</text>
+  <text x="828" y="513" text-anchor="middle" fill="rgba(255,230,230,0.75)" font-size="10">Discoverable by buyers</text>
+  <text x="828" y="532" text-anchor="middle" fill="rgba(255,235,235,0.6)" font-size="8.5">Production deployment active</text>
+
+  <!-- ═══════════════════════════════════════
+       LEGEND
+       ═══════════════════════════════════════ -->
+  <rect x="18" y="588" width="680" height="44" rx="8" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <text x="32" y="606" fill="rgba(255,255,255,0.5)" font-size="9" font-weight="700">LEGEND:</text>
+  <!-- solid arrow -->
+  <line x1="90" y1="602" x2="124" y2="602" stroke="rgba(255,255,255,0.6)" stroke-width="2" marker-end="url(#arrowW)"/>
+  <text x="128" y="606" fill="rgba(255,255,255,0.55)" font-size="9">Direct flow</text>
+  <!-- dotted arrow -->
+  <line x1="210" y1="602" x2="244" y2="602" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowD)"/>
+  <text x="248" y="606" fill="rgba(255,255,255,0.55)" font-size="9">DB read/write</text>
+  <!-- color chips -->
+  <rect x="338" y="595" width="11" height="11" rx="3" fill="#8B5CF6"/>
+  <text x="353" y="606" fill="rgba(255,255,255,0.55)" font-size="9">Auth</text>
+  <rect x="388" y="595" width="11" height="11" rx="3" fill="#06B6D4"/>
+  <text x="403" y="606" fill="rgba(255,255,255,0.55)" font-size="9">OCR</text>
+  <rect x="438" y="595" width="11" height="11" rx="3" fill="#22C55E"/>
+  <text x="453" y="606" fill="rgba(255,255,255,0.55)" font-size="9">AI / Catalog</text>
+  <rect x="522" y="595" width="11" height="11" rx="3" fill="#A3E635"/>
+  <text x="537" y="606" fill="rgba(255,255,255,0.55)" font-size="9">Taxonomy</text>
+  <rect x="606" y="595" width="11" height="11" rx="3" fill="#FB923C"/>
+  <text x="621" y="606" fill="rgba(255,255,255,0.55)" font-size="9">Compliance</text>
+
+  <!-- second legend row -->
+  <rect x="32" y="619" width="11" height="11" rx="3" fill="#818CF8"/>
+  <text x="47" y="630" fill="rgba(255,255,255,0.55)" font-size="9">BPP Config</text>
+  <rect x="118" y="619" width="11" height="11" rx="3" fill="#F472B6"/>
+  <text x="133" y="630" fill="rgba(255,255,255,0.55)" font-size="9">API Testing</text>
+  <rect x="208" y="619" width="11" height="11" rx="3" fill="#F87171"/>
+  <text x="223" y="630" fill="rgba(255,255,255,0.55)" font-size="9">Go Live</text>
+  <rect x="284" y="619" width="11" height="11" rx="3" fill="#7C8FA6"/>
+  <text x="299" y="630" fill="rgba(255,255,255,0.55)" font-size="9">PostgreSQL DB</text>
+
+  <!-- ─── Footer ─── -->
+  <text x="530" y="672" text-anchor="middle" fill="rgba(255,255,255,0.22)" font-size="8.5">© Prasad Huddar · ONDC AI Auto-Onboarding for MSMEs · github.com/Prasad-Huddar/ONDC-Auto-Onboarding-for-MSMEs</text>
+
+</svg>

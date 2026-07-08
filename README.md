@@ -31,7 +31,7 @@ Below is a visual representation of how an MSME merchant goes from registration 
 
 ### Visual Workflow Diagram
 
-![ONDC Auto-Onboarding Workflow Architecture](public/workflow_architecture.png)
+![ONDC Auto-Onboarding Workflow Architecture](public/architecture.svg)
 
 ### Interactive System Flow Chart
 
