@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="840" viewBox="0 0 1140 840" font-family="'Segoe UI', Arial, sans-serif">
+
+  <rect width="1140" height="840" fill="#F8FAFC"/>
+
+  <defs>
+    <linearGradient id="gPurple" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6"/><stop offset="100%" stop-color="#5B21B6"/>
+    </linearGradient>
+    <linearGradient id="gBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="gGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22C55E"/><stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+    <linearGradient id="gLime" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A3E635"/><stop offset="100%" stop-color="#4D7C0F"/>
+    </linearGradient>
+    <linearGradient id="gOrange" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FB923C"/><stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="gIndigo" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#818CF8"/><stop offset="100%" stop-color="#3730A3"/>
+    </linearGradient>
+    <linearGradient id="gPink" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F472B6"/><stop offset="100%" stop-color="#9D174D"/>
+    </linearGradient>
+    <linearGradient id="gRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F87171"/><stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+    <linearGradient id="gDB" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7C8FA6"/><stop offset="100%" stop-color="#2D3A4A"/>
+    </linearGradient>
+    <marker id="arrowW" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#475569"/>
+    </marker>
+    <marker id="arrowD" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#64748B"/>
+    </marker>
+    <marker id="arrowO" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#EA580C"/>
+    </marker>
+  </defs>
+
+  <!-- ─── TITLE ─── -->
+  <text x="570" y="34" text-anchor="middle" fill="#0F172A" font-size="18" font-weight="700" letter-spacing="0.3">ONDC AI Auto-Onboarding for MSMEs — System Architecture</text>
+  <line x1="100" y1="42" x2="1040" y2="42" stroke="rgba(0,0,0,0.12)" stroke-width="1"/>
+
+  <!-- ══════════════════════════════════════════════════════════
+       ROW 1
+       ══════════════════════════════════════════════════════════ -->
+
+  <rect x="15" y="56" width="140" height="160" rx="12" fill="url(#gPurple)"/>
+  <rect x="15" y="56" width="140" height="160" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="85" y="78" text-anchor="middle" fill="rgba(220,200,255,0.7)" font-size="9" font-weight="600" letter-spacing="1">STEP 1</text>
+  <text x="85" y="96" text-anchor="middle" fill="white" font-size="13" font-weight="700">Sign Up / Login</text>
+  <line x1="27" y1="103" x2="143" y2="103" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="85" y="120" text-anchor="middle" fill="rgba(220,200,255,0.9)" font-size="10">Clerk Auth Service</text>
+  <text x="85" y="137" text-anchor="middle" fill="rgba(200,180,255,0.7)" font-size="9">Email · Social login</text>
+  <text x="85" y="150" text-anchor="middle" fill="rgba(200,180,255,0.7)" font-size="9">SSO · User mgmt</text>
+  <circle cx="85" cy="178" r="9" fill="rgba(255,255,255,0.18)"/>
+  <circle cx="85" cy="174" r="4.5" fill="rgba(255,255,255,0.7)"/>
+  <path d="M74 189 Q85 183 96 189" stroke="rgba(255,255,255,0.7)" stroke-width="1.5" fill="none"/>
+  <text x="85" y="208" text-anchor="middle" fill="rgba(200,180,255,0.5)" font-size="7.5">Session created</text>
+
+  <line x1="155" y1="136" x2="178" y2="136" stroke="#475569" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <rect x="180" y="56" width="230" height="160" rx="12" fill="url(#gBlue)"/>
+  <rect x="180" y="56" width="230" height="160" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="295" y="78" text-anchor="middle" fill="rgba(186,224,255,0.7)" font-size="9" font-weight="600" letter-spacing="1">STEP 2</text>
+  <text x="295" y="96" text-anchor="middle" fill="white" font-size="12" font-weight="700">Upload Business Docs</text>
+  <line x1="192" y1="103" x2="398" y2="103" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="192" y="117" fill="rgba(200,226,255,0.9)" font-size="9.5">▸ GST  ▸ PAN  ▸ FSSAI</text>
+  <text x="192" y="131" fill="rgba(200,226,255,0.9)" font-size="9.5">▸ Shop &amp; Est. License</text>
+  <line x1="192" y1="138" x2="398" y2="138" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <text x="192" y="152" fill="rgba(255,230,140,0.9)" font-size="9" font-weight="600">AI/ML:</text>
+  <text x="192" y="165" fill="rgba(190,230,255,0.8)" font-size="8.5">paddleocr — extract text fields</text>
+  <text x="192" y="177" fill="rgba(190,230,255,0.8)" font-size="8.5">pdf-parse — read PDF content</text>
+  <text x="295" y="206" text-anchor="middle" fill="rgba(180,214,255,0.45)" font-size="7.5">Stores extracted data to DB →</text>
+
+  <line x1="410" y1="136" x2="433" y2="136" stroke="#475569" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <rect x="435" y="56" width="230" height="160" rx="12" fill="url(#gGreen)"/>
+  <rect x="435" y="56" width="230" height="160" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="550" y="78" text-anchor="middle" fill="rgba(190,255,210,0.7)" font-size="9" font-weight="600" letter-spacing="1">STEP 3</text>
+  <text x="550" y="96" text-anchor="middle" fill="white" font-size="12" font-weight="700">Catalog Generation</text>
+  <line x1="447" y1="103" x2="653" y2="103" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="550" y="117" text-anchor="middle" fill="rgba(210,255,225,0.9)" font-size="9.5">10 Product Images + Desc</text>
+  <line x1="447" y1="124" x2="653" y2="124" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <text x="447" y="138" fill="rgba(255,230,140,0.9)" font-size="9" font-weight="600">AI/ML:</text>
+  <text x="447" y="151" fill="rgba(210,255,225,0.8)" font-size="8.5">yolov8 — detect objects</text>
+  <text x="447" y="163" fill="rgba(210,255,225,0.8)" font-size="8.5">clip vit-b/32 — classify categories</text>
+  <text x="447" y="175" fill="rgba(210,255,225,0.8)" font-size="8.5">coco-ssd — identify items</text>
+  <text x="447" y="187" fill="rgba(210,255,225,0.8)" font-size="8.5">openai gpt-4-vision — analysis</text>
+  <text x="550" y="206" text-anchor="middle" fill="rgba(200,255,215,0.45)" font-size="7.5">Generates product listings →</text>
+
+  <line x1="665" y1="136" x2="688" y2="136" stroke="#475569" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <rect x="690" y="56" width="225" height="160" rx="12" fill="url(#gLime)"/>
+  <rect x="690" y="56" width="225" height="160" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="802" y="78" text-anchor="middle" fill="rgba(20,50,0,0.7)" font-size="9" font-weight="700" letter-spacing="1">STEP 4</text>
+  <text x="802" y="96" text-anchor="middle" fill="#1A2E00" font-size="12" font-weight="700">Taxonomy Mapping</text>
+  <line x1="702" y1="103" x2="903" y2="103" stroke="rgba(0,0,0,0.1)" stroke-width="1"/>
+  <text x="802" y="117" text-anchor="middle" fill="#1A3000" font-size="9.5">Maps to ONDC categories</text>
+  <line x1="702" y1="124" x2="903" y2="124" stroke="rgba(0,0,0,0.08)" stroke-width="1"/>
+  <text x="702" y="138" fill="rgba(30,60,0,0.85)" font-size="9" font-weight="600">AI/ML:</text>
+  <text x="702" y="151" fill="#1E3800" font-size="8.5">bart-large-mnli — zero-shot</text>
+  <text x="702" y="163" fill="#1E3800" font-size="8.5">sentence-transformers — semantic</text>
+  <text x="702" y="175" fill="#1E3800" font-size="8.5">all-MiniLM-L6-v2 — embeddings</text>
+  <text x="702" y="187" fill="#1E3800" font-size="8.5">huggingface nlp — matching</text>
+  <text x="802" y="206" text-anchor="middle" fill="rgba(20,60,0,0.45)" font-size="7.5">Stores mapped catalog to DB →</text>
+
+  <!-- ══════════════════════════════════════════════════════════
+       DB CYLINDER
+       ══════════════════════════════════════════════════════════ -->
+  <rect x="955" y="80" width="130" height="240" rx="6" fill="url(#gDB)"/>
+  <ellipse cx="1020" cy="80" rx="65" ry="16" fill="#8DA6BB"/>
+  <ellipse cx="1020" cy="80" rx="65" ry="16" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+  <ellipse cx="1020" cy="320" rx="65" ry="16" fill="#3A4F62"/>
+  <ellipse cx="1020" cy="104" rx="58" ry="11" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <ellipse cx="1020" cy="124" rx="58" ry="11" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
+  <text x="1020" y="165" text-anchor="middle" fill="white" font-size="15" font-weight="700">PostgreSQL</text>
+  <text x="1020" y="183" text-anchor="middle" fill="white" font-size="12">Database</text>
+  <text x="1020" y="210" text-anchor="middle" fill="rgba(180,200,220,0.7)" font-size="8.5">Stores:</text>
+  <text x="1020" y="224" text-anchor="middle" fill="rgba(180,200,220,0.6)" font-size="8">docs · catalog · taxonomy</text>
+  <text x="1020" y="237" text-anchor="middle" fill="rgba(180,200,220,0.6)" font-size="8">compliance · bpp config</text>
+  <text x="1020" y="270" text-anchor="middle" fill="rgba(180,200,220,0.5)" font-size="8">Retrieves:</text>
+  <text x="1020" y="283" text-anchor="middle" fill="rgba(180,200,220,0.45)" font-size="8">compliance reads all 3</text>
+  <text x="1020" y="296" text-anchor="middle" fill="rgba(180,200,220,0.45)" font-size="8">sources for verification</text>
+
+  <!-- DB Store arrows -->
+  <line x1="410" y1="86" x2="953" y2="86" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrowD)"/>
+  <text x="680" y="79" text-anchor="middle" fill="#64748B" font-size="7.5">stores docs</text>
+  <line x1="915" y1="120" x2="953" y2="120" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrowD)"/>
+  <text x="934" y="113" text-anchor="middle" fill="#64748B" font-size="7">stores</text>
+
+  <!-- ══════════════════════════════════════════════════════════
+       ROW 2
+       ══════════════════════════════════════════════════════════ -->
+
+  <line x1="295" y1="216" x2="295" y2="310" stroke="#EA580C" stroke-width="2" stroke-dasharray="6,3" marker-end="url(#arrowO)"/>
+  <rect x="248" y="248" width="95" height="15" rx="4" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="295" y="258" text-anchor="middle" fill="#EA580C" font-size="7.5" font-weight="600">Business Docs</text>
+
+  <line x1="550" y1="216" x2="550" y2="310" stroke="#EA580C" stroke-width="2" stroke-dasharray="6,3" marker-end="url(#arrowO)"/>
+  <rect x="502" y="248" width="96" height="15" rx="4" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="550" y="258" text-anchor="middle" fill="#EA580C" font-size="7.5" font-weight="600">Product Catalog</text>
+
+  <line x1="802" y1="216" x2="802" y2="260" stroke="#EA580C" stroke-width="2" stroke-dasharray="6,3"/>
+  <line x1="802" y1="260" x2="700" y2="260" stroke="#EA580C" stroke-width="2" stroke-dasharray="6,3"/>
+  <line x1="700" y1="260" x2="700" y2="310" stroke="#EA580C" stroke-width="2" stroke-dasharray="6,3" marker-end="url(#arrowO)"/>
+  <rect x="710" y="248" width="90" height="15" rx="4" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="755" y="258" text-anchor="middle" fill="#EA580C" font-size="7.5" font-weight="600">Taxonomy Map</text>
+
+  <rect x="200" y="312" width="600" height="140" rx="12" fill="url(#gOrange)"/>
+  <rect x="200" y="312" width="600" height="140" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="500" y="334" text-anchor="middle" fill="rgba(255,230,200,0.7)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 5</text>
+  <text x="500" y="352" text-anchor="middle" fill="white" font-size="14" font-weight="700">Compliance Check</text>
+  <line x1="212" y1="359" x2="788" y2="359" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="310" y="378" text-anchor="middle" fill="rgba(190,255,190,1)" font-size="11" font-weight="600">✓ Business Documents</text>
+  <text x="310" y="394" text-anchor="middle" fill="rgba(255,230,200,0.7)" font-size="8.5">GST · PAN · FSSAI verified</text>
+  <text x="500" y="378" text-anchor="middle" fill="rgba(190,255,190,1)" font-size="11" font-weight="600">✓ Product Catalog</text>
+  <text x="500" y="394" text-anchor="middle" fill="rgba(255,230,200,0.7)" font-size="8.5">All listings validated</text>
+  <text x="690" y="378" text-anchor="middle" fill="rgba(190,255,190,1)" font-size="11" font-weight="600">✓ Taxonomy Mapping</text>
+  <text x="690" y="394" text-anchor="middle" fill="rgba(255,230,200,0.7)" font-size="8.5">ONDC categories matched</text>
+  <line x1="212" y1="404" x2="788" y2="404" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  <text x="500" y="424" text-anchor="middle" fill="white" font-size="10">Cross-validates all 3 data sources from database</text>
+  <text x="500" y="442" text-anchor="middle" fill="white" font-size="12" font-weight="700">Result: Pass / Fail    ·    Fail → Fix &amp; Retry</text>
+
+  <line x1="955" y1="250" x2="810" y2="370" stroke="#64748B" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrowD)"/>
+  <text x="900" y="298" text-anchor="middle" fill="#64748B" font-size="8" transform="rotate(-30,900,298)">retrieves for verification</text>
+
+  <!-- ══════════════════════════════════════════════════════════
+       ROW 3
+       ══════════════════════════════════════════════════════════ -->
+
+  <line x1="500" y1="452" x2="500" y2="475" stroke="#94A3B8" stroke-width="1.5"/>
+  <line x1="500" y1="475" x2="165" y2="475" stroke="#94A3B8" stroke-width="1.5"/>
+  <line x1="165" y1="475" x2="165" y2="525" stroke="#475569" stroke-width="2" marker-end="url(#arrowW)"/>
+  <text x="330" y="470" text-anchor="middle" fill="#64748B" font-size="8">on compliance pass →</text>
+
+  <rect x="30" y="527" width="270" height="145" rx="12" fill="url(#gIndigo)"/>
+  <rect x="30" y="527" width="270" height="145" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="165" y="549" text-anchor="middle" fill="rgba(210,212,255,0.7)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 6</text>
+  <text x="165" y="567" text-anchor="middle" fill="white" font-size="13" font-weight="700">BPP Config Generator</text>
+  <line x1="42" y1="574" x2="288" y2="574" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="165" y="591" text-anchor="middle" fill="rgba(210,212,255,0.9)" font-size="10">Auto-generates BPP configuration</text>
+  <text x="165" y="608" text-anchor="middle" fill="rgba(210,212,255,0.8)" font-size="9.5">▸ Endpoints  ▸ Signing Keys</text>
+  <text x="165" y="622" text-anchor="middle" fill="rgba(210,212,255,0.8)" font-size="9.5">▸ Network Credentials</text>
+  <text x="165" y="662" text-anchor="middle" fill="rgba(210,212,255,0.5)" font-size="8">Config stored to DB →</text>
+
+  <line x1="300" y1="550" x2="953" y2="290" stroke="#64748B" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#arrowD)"/>
+  <text x="650" y="398" text-anchor="middle" fill="#64748B" font-size="8" transform="rotate(-22,650,398)">stores BPP config</text>
+
+  <line x1="300" y1="600" x2="338" y2="600" stroke="#475569" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <rect x="340" y="527" width="270" height="145" rx="12" fill="url(#gPink)"/>
+  <rect x="340" y="527" width="270" height="145" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="475" y="549" text-anchor="middle" fill="rgba(255,210,232,0.7)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 7</text>
+  <text x="475" y="567" text-anchor="middle" fill="white" font-size="13" font-weight="700">API Testing / Sandbox</text>
+  <line x1="352" y1="574" x2="598" y2="574" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="475" y="591" text-anchor="middle" fill="rgba(255,220,238,0.9)" font-size="10">ONDC Gateway Sandbox</text>
+  <text x="475" y="608" text-anchor="middle" fill="rgba(255,210,232,0.85)" font-size="9.5">▸ on_search   ▸ on_select</text>
+  <text x="475" y="622" text-anchor="middle" fill="rgba(255,210,232,0.85)" font-size="9.5">▸ on_init      ▸ on_confirm</text>
+  <text x="475" y="644" text-anchor="middle" fill="rgba(255,230,242,0.6)" font-size="9">Full transaction lifecycle test</text>
+  <text x="475" y="662" text-anchor="middle" fill="rgba(255,230,242,0.45)" font-size="8">Validates before going live →</text>
+
+  <line x1="610" y1="600" x2="648" y2="600" stroke="#475569" stroke-width="2" marker-end="url(#arrowW)"/>
+
+  <rect x="650" y="527" width="270" height="145" rx="12" fill="url(#gRed)"/>
+  <rect x="650" y="527" width="270" height="145" rx="12" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+  <text x="785" y="549" text-anchor="middle" fill="rgba(255,210,210,0.7)" font-size="9.5" font-weight="600" letter-spacing="1">STEP 8</text>
+  <text x="785" y="569" text-anchor="middle" fill="white" font-size="15" font-weight="700">Go Live</text>
+  <line x1="662" y1="576" x2="908" y2="576" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+  <text x="785" y="596" text-anchor="middle" fill="rgba(255,210,210,0.9)" font-size="11" font-weight="600">ONDC Network Registry</text>
+  <text x="785" y="616" text-anchor="middle" fill="rgba(255,220,220,0.85)" font-size="10">Merchant registered on live ONDC</text>
+  <text x="785" y="632" text-anchor="middle" fill="rgba(255,220,220,0.85)" font-size="10">Discoverable by buyers across India</text>
+  <text x="785" y="662" text-anchor="middle" fill="rgba(255,235,235,0.45)" font-size="8.5">Production deployment active</text>
+
+  <!-- ══════════════════════════════════════════════════════════
+       LEGEND
+       ══════════════════════════════════════════════════════════ -->
+  <rect x="30" y="700" width="890" height="48" rx="8" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="44" y="718" fill="#334155" font-size="8.5" font-weight="700">LEGEND:</text>
+  <line x1="100" y1="714" x2="128" y2="714" stroke="#475569" stroke-width="2" marker-end="url(#arrowW)"/>
+  <text x="132" y="718" fill="#475569" font-size="8.5">Flow</text>
+  <line x1="165" y1="714" x2="193" y2="714" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowD)"/>
+  <text x="197" y="718" fill="#475569" font-size="8.5">DB store/retrieve</text>
+  <line x1="290" y1="714" x2="318" y2="714" stroke="#EA580C" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowO)"/>
+  <text x="322" y="718" fill="#475569" font-size="8.5">Compliance input</text>
+  <rect x="44" y="728" width="10" height="10" rx="3" fill="#8B5CF6"/>
+  <text x="58" y="738" fill="#475569" font-size="8">Auth</text>
+  <rect x="90" y="728" width="10" height="10" rx="3" fill="#3B82F6"/>
+  <text x="104" y="738" fill="#475569" font-size="8">Docs+OCR</text>
+  <rect x="165" y="728" width="10" height="10" rx="3" fill="#22C55E"/>
+  <text x="179" y="738" fill="#475569" font-size="8">Catalog</text>
+  <rect x="228" y="728" width="10" height="10" rx="3" fill="#A3E635"/>
+  <text x="242" y="738" fill="#475569" font-size="8">Taxonomy</text>
+  <rect x="302" y="728" width="10" height="10" rx="3" fill="#FB923C"/>
+  <text x="316" y="738" fill="#475569" font-size="8">Compliance</text>
+  <rect x="385" y="728" width="10" height="10" rx="3" fill="#818CF8"/>
+  <text x="399" y="738" fill="#475569" font-size="8">BPP Config</text>
+  <rect x="466" y="728" width="10" height="10" rx="3" fill="#F472B6"/>
+  <text x="480" y="738" fill="#475569" font-size="8">API Testing</text>
+  <rect x="548" y="728" width="10" height="10" rx="3" fill="#F87171"/>
+  <text x="562" y="738" fill="#475569" font-size="8">Go Live</text>
+  <rect x="610" y="728" width="10" height="10" rx="3" fill="#7C8FA6"/>
+  <text x="624" y="738" fill="#475569" font-size="8">PostgreSQL DB</text>
+
+  <!-- ─── Footer ─── -->
+  <text x="570" y="790" text-anchor="middle" fill="#64748B" font-size="8.5">© Prasad Huddar · ONDC AI Auto-Onboarding for MSMEs · github.com/Prasad-Huddar/ONDC-Auto-Onboarding-for-MSMEs</text>
+
+</svg>
