@@ -1,0 +1,19 @@
+--- COMPREHENSIVE DB CHECK ---
+users: 2 records
+business_profiles: 2 records
+products: 20 records
+documents: 169 records
+bpp_configurations: 2 records
+
+--- USER IDS FOUND IN BUSINESS PROFILES ---
+- user_35gmVwu3BaCgFIlZajar5OqTYIy
+- user_35O2GTM8fR2LtHHvlEpNkNvoAWN
+
+--- RECENT PRODUCTS ---
+- Burger (by user_35O2GTM8fR2LtHHvlEpNkNvoAWN)
+- Pizza (by user_35O2GTM8fR2LtHHvlEpNkNvoAWN)
+- Shirt (by user_35O2GTM8fR2LtHHvlEpNkNvoAWN)
+- T Shirt (by user_35O2GTM8fR2LtHHvlEpNkNvoAWN)
+- Badminton & Cork (by user_35gmVwu3BaCgFIlZajar5OqTYIy)
+
+--- END ---

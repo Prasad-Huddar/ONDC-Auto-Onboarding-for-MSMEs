@@ -1,0 +1,230 @@
+openapi: 3.0.0
+info:
+  title: ONDC BPP API
+  description: ONDC Buyer Platform Provider (Seller App) API Specification
+  version: 1.0.0
+servers:
+  - url: http://localhost:5555
+    description: Local development server
+paths:
+  /search:
+    post:
+      summary: Search for products
+      description: Returns product catalog based on search intent
+      operationId: search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+  /select:
+    post:
+      summary: Select items
+      description: Returns quote for selected items
+      operationId: select
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectResponse'
+  /init:
+    post:
+      summary: Initialize order
+      description: Initialize order with billing and fulfillment details
+      operationId: init
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InitResponse'
+  /confirm:
+    post:
+      summary: Confirm order
+      description: Confirm order and receive order ID
+      operationId: confirm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmResponse'
+  /status:
+    post:
+      summary: Get order status
+      description: Fetch current status of an order
+      operationId: status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+components:
+  schemas:
+    Context:
+      type: object
+      properties:
+        domain:
+          type: string
+        action:
+          type: string
+        bap_id:
+          type: string
+        bap_uri:
+          type: string
+        transaction_id:
+          type: string
+        message_id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+      required:
+        - domain
+        - action
+        - bap_id
+        - bap_uri
+        - transaction_id
+        - message_id
+        - timestamp
+    SearchRequest:
+      type: object
+      properties:
+        context:
+          $ref: '#/components/schemas/Context'
+        message:
+          type: object
+          properties:
+            intent:
+              type: object
+      required:
+        - context
+        - message
+    SearchResponse:
+      type: object
+      properties:
+        context:
+          $ref: '#/components/schemas/Context'
+        message:
+          type: object
+          properties:
+            catalog:
+              type: object
+    SelectRequest:
+      type: object
+      properties:
+         context:
+          $ref: '#/components/schemas/Context'
+         message:
+          type: object
+          properties:
+            order:
+              type: object
+    SelectResponse:
+      type: object
+      properties:
+        context:
+           $ref: '#/components/schemas/Context'
+        message:
+           type: object
+           properties:
+             order:
+               type: object
+    InitRequest:
+      type: object
+      properties:
+         context:
+          $ref: '#/components/schemas/Context'
+         message:
+          type: object
+          properties:
+            order:
+              type: object
+    InitResponse:
+      type: object
+      properties:
+        context:
+           $ref: '#/components/schemas/Context'
+        message:
+           type: object
+           properties:
+             order:
+               type: object
+    ConfirmRequest:
+      type: object
+      properties:
+         context:
+          $ref: '#/components/schemas/Context'
+         message:
+          type: object
+          properties:
+            order:
+              type: object
+    ConfirmResponse:
+      type: object
+      properties:
+        context:
+           $ref: '#/components/schemas/Context'
+        message:
+           type: object
+           properties:
+             order:
+               type: object
+    StatusRequest:
+      type: object
+      properties:
+         context:
+          $ref: '#/components/schemas/Context'
+         message:
+          type: object
+          properties:
+            order_id:
+              type: string
+    StatusResponse:
+      type: object
+      properties:
+        context:
+           $ref: '#/components/schemas/Context'
+        message:
+           type: object
+           properties:
+             order:
+               type: object

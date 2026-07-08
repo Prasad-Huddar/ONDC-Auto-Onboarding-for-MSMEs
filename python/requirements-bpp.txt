@@ -1,0 +1,19 @@
+# ONDC BPP Backend Requirements
+# FastAPI and server dependencies
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.4.0
+python-multipart>=0.0.6
+
+# Compliance validation
+jsonschema>=4.19.0
+lightgbm>=4.1.0
+numpy>=1.24.0
+scikit-learn>=1.3.0
+
+# Utilities
+python-dotenv>=1.0.0
+requests>=2.31.0
+
+# Optional: For production deployment
+gunicorn>=21.2.0

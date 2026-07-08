@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clear Old Database Data</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 20px;
+        }
+        button:hover {
+            background: #c82333;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            display: none;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            margin-bottom: 20px;
+        }
+        pre {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🗑️ Clear Old Database Data</h1>
+        
+        <div class="info">
+            <strong>⚠️ Warning:</strong> This will delete all old business documents and profiles for the 'anonymous' user.
+            <br><br>
+            <strong>Why do this?</strong> The UI is showing old data that was extracted with the old code. After clearing, you can re-upload your document and it will use the NEW extraction code with all the fixes.
+        </div>
+
+        <button id="clearBtn" onclick="clearData()">
+            🗑️ Clear Old Data
+        </button>
+
+        <div id="result" class="result"></div>
+
+        <div class="info" style="margin-top: 20px;">
+            <strong>📋 After clearing data:</strong>
+            <ol>
+                <li>Clear browser cache (Ctrl + Shift + R)</li>
+                <li>Go to Business Documents page</li>
+                <li>Upload your Udyam certificate again</li>
+                <li>Check extracted fields - should now be correct!</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        async function clearData() {
+            const btn = document.getElementById('clearBtn');
+            const result = document.getElementById('result');
+            
+            btn.disabled = true;
+            btn.textContent = '⏳ Clearing data...';
+            result.style.display = 'none';
+
+            try {
+                const response = await fetch('http://localhost:8080/api/admin/clear-data', {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    result.className = 'result success';
+                    result.innerHTML = `
+                        <strong>✅ Success!</strong><br><br>
+                        <strong>Deleted:</strong><br>
+                        - Documents: ${data.deleted.documents}<br>
+                        - Profiles: ${data.deleted.profiles}<br><br>
+                        <strong>Remaining:</strong><br>
+                        - Documents: ${data.remaining.documents}<br>
+                        - Profiles: ${data.remaining.profiles}<br><br>
+                        <strong>🎯 Next steps:</strong><br>
+                        1. Clear browser cache (Ctrl + Shift + R)<br>
+                        2. Go to Business Documents<br>
+                        3. Upload Udyam certificate again<br>
+                        4. Check extracted fields!
+                    `;
+                } else {
+                    throw new Error(data.error || 'Failed to clear data');
+                }
+            } catch (error) {
+                result.className = 'result error';
+                result.innerHTML = `
+                    <strong>❌ Error:</strong><br>
+                    ${error.message}<br><br>
+                    <strong>Troubleshooting:</strong><br>
+                    - Make sure the server is running at http://localhost:8080<br>
+                    - Check the terminal for error messages<br>
+                    - Try refreshing this page and clicking again
+                `;
+            }
+
+            result.style.display = 'block';
+            btn.disabled = false;
+            btn.textContent = '🗑️ Clear Old Data';
+        }
+    </script>
+</body>
+</html>

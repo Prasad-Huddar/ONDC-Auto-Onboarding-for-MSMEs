@@ -1,0 +1,20 @@
+
+--- BUSINESS_PROFILES CONSTRAINTS ---
+business_profiles_id_not_null (n): NOT NULL id
+business_profiles_user_id_not_null (n): NOT NULL user_id
+business_profiles_pkey (p): PRIMARY KEY (id)
+business_profiles_user_id_key (u): UNIQUE (user_id)
+
+--- PRODUCTS CONSTRAINTS ---
+products_id_not_null (n): NOT NULL id
+products_user_id_not_null (n): NOT NULL user_id
+products_name_not_null (n): NOT NULL name
+products_price_not_null (n): NOT NULL price
+products_pkey (p): PRIMARY KEY (id)
+
+--- DOCUMENTS CONSTRAINTS ---
+documents_id_not_null (n): NOT NULL id
+documents_user_id_not_null (n): NOT NULL user_id
+documents_name_not_null (n): NOT NULL name
+documents_type_not_null (n): NOT NULL type
+documents_pkey (p): PRIMARY KEY (id)

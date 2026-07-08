@@ -1,0 +1,23 @@
+# ONDC AI Service Requirements
+
+# Core Machine Learning
+torch>=2.0.0
+torchvision>=0.15.0
+torchaudio>=2.0.0
+
+# Computer Vision (YOLOv8)
+ultralytics>=8.0.0
+opencv-python>=4.8.0
+Pillow>=10.0.0
+
+# Transformers & NLP (LLaMA-2, CLIP via Transformers)
+transformers>=4.35.0
+sentence-transformers>=2.2.0
+accelerate>=0.21.0
+bitsandbytes>=0.40.0
+scipy>=1.10.0
+
+# Utilities
+numpy>=1.24.0
+requests>=2.31.0
+tqdm>=4.65.0

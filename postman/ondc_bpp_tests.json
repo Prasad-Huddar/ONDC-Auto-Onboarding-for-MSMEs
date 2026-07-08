@@ -1,0 +1,241 @@
+{
+    "info": {
+        "name": "ONDC BPP API Tests",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+        {
+            "name": "Search API",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "url": {
+                    "raw": "{{base_url}}/search",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "search"
+                    ]
+                },
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"context\": {\n    \"domain\": \"ONDC:RET10\",\n    \"action\": \"search\",\n    \"bap_id\": \"test-bap.com\",\n    \"bap_uri\": \"https://test-bap.com\",\n    \"transaction_id\": \"{{$guid}}\",\n    \"message_id\": \"{{$guid}}\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"message\": {\n    \"intent\": {\n      \"item\": {\n        \"descriptor\": {\n          \"name\": \"Product\"\n        }\n      }\n    }\n  }\n}"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Status code is 200\", function () {",
+                            "    pm.response.to.have.status(200);",
+                            "});",
+                            "",
+                            "pm.test(\"Response has context\", function () {",
+                            "    var jsonData = pm.response.json();",
+                            "    pm.expect(jsonData).to.have.property('context');",
+                            "    pm.expect(jsonData.context).to.have.property('action', 'on_search');",
+                            "});",
+                            "",
+                            "pm.test(\"Response has catalog\", function () {",
+                            "    var jsonData = pm.response.json();",
+                            "    pm.expect(jsonData.message).to.have.property('catalog');",
+                            "});"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Select API",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "url": {
+                    "raw": "{{base_url}}/select",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "select"
+                    ]
+                },
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"context\": {\n    \"domain\": \"ONDC:RET10\",\n    \"action\": \"select\",\n    \"bap_id\": \"test-bap.com\",\n    \"bap_uri\": \"https://test-bap.com\",\n    \"transaction_id\": \"{{$guid}}\",\n    \"message_id\": \"{{$guid}}\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"message\": {\n    \"order\": {\n      \"items\": [\n        {\n          \"id\": \"I1\",\n          \"quantity\": {\n            \"count\": 1\n          },\n          \"price\": {\n              \"currency\": \"INR\",\n              \"value\": \"100\"\n          }\n        }\n      ]\n    }\n  }\n}"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Status code is 200\", function () {",
+                            "    pm.response.to.have.status(200);",
+                            "});",
+                            "",
+                            "pm.test(\"Response has quote\", function () {",
+                            "    var jsonData = pm.response.json();",
+                            "    pm.expect(jsonData.message.order).to.have.property('quote');",
+                            "    pm.expect(jsonData.message.order.quote.price).to.have.property('value');",
+                            "});"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Init API",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "url": {
+                    "raw": "{{base_url}}/init",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "init"
+                    ]
+                },
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"context\": {\n    \"domain\": \"ONDC:RET10\",\n    \"action\": \"init\",\n    \"bap_id\": \"test-bap.com\",\n    \"bap_uri\": \"https://test-bap.com\",\n    \"transaction_id\": \"{{$guid}}\",\n    \"message_id\": \"{{$guid}}\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"message\": {\n    \"order\": {\n      \"items\": [\n        {\n          \"id\": \"I1\",\n          \"quantity\": {\n            \"count\": 1\n          },\n          \"price\": {\n              \"currency\": \"INR\",\n              \"value\": \"100\"\n          }\n        }\n      ],\n      \"billing\": {\n        \"name\": \"John Doe\",\n        \"address\": {\n          \"door\": \"123\",\n          \"building\": \"Apartment\",\n          \"street\": \"Road\",\n          \"city\": \"City\",\n          \"state\": \"State\",\n          \"country\": \"IND\",\n          \"area_code\": \"560001\"\n        },\n        \"email\": \"john@example.com\",\n        \"phone\": \"9876543210\"\n      },\n      \"fulfillments\": [\n        {\n          \"end\": {\n            \"location\": {\n              \"gps\": \"12.9716,77.5946\",\n              \"address\": {\n                \"door\": \"123\",\n                \"building\": \"Apartment\",\n                \"street\": \"Road\",\n                \"city\": \"City\",\n                \"state\": \"State\",\n                \"country\": \"IND\",\n                \"area_code\": \"560001\"\n              }\n            }\n          }\n        }\n      ]\n    }\n  }\n}"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Status code is 200\", function () {",
+                            "    pm.response.to.have.status(200);",
+                            "});",
+                            "",
+                            "pm.test(\"Response has payment info\", function () {",
+                            "    var jsonData = pm.response.json();",
+                            "    pm.expect(jsonData.message.order).to.have.property('payment');",
+                            "});"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Confirm API",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "url": {
+                    "raw": "{{base_url}}/confirm",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "confirm"
+                    ]
+                },
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"context\": {\n    \"domain\": \"ONDC:RET10\",\n    \"action\": \"confirm\",\n    \"bap_id\": \"test-bap.com\",\n    \"bap_uri\": \"https://test-bap.com\",\n    \"transaction_id\": \"{{$guid}}\",\n    \"message_id\": \"{{$guid}}\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"message\": {\n    \"order\": {\n      \"items\": [\n        {\n          \"id\": \"I1\",\n          \"quantity\": {\n            \"count\": 1\n          },\n          \"price\": {\n              \"currency\": \"INR\",\n              \"value\": \"100\"\n          }\n        }\n      ],\n      \"billing\": {\n        \"name\": \"John Doe\",\n        \"address\": {\n          \"door\": \"123\",\n          \"building\": \"Apartment\",\n          \"street\": \"Road\",\n          \"city\": \"City\",\n          \"state\": \"State\",\n          \"country\": \"IND\",\n          \"area_code\": \"560001\"\n        },\n        \"email\": \"john@example.com\",\n        \"phone\": \"9876543210\"\n      },\n      \"fulfillments\": [\n        {\n          \"end\": {\n             \"location\": {\n              \"gps\": \"12.9716,77.5946\",\n              \"address\": {\n                \"door\": \"123\",\n                \"building\": \"Apartment\",\n                \"street\": \"Road\",\n                \"city\": \"City\",\n                \"state\": \"State\",\n                \"country\": \"IND\",\n                \"area_code\": \"560001\"\n              }\n            }\n          }\n        }\n      ],\n      \"payment\": {\n          \"type\": \"ON-ORDER\",\n          \"status\": \"PAID\",\n          \"amount\": 100\n      }\n    }\n  }\n}"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Status code is 200\", function () {",
+                            "    pm.response.to.have.status(200);",
+                            "});",
+                            "",
+                            "pm.test(\"Response has order id\", function () {",
+                            "    var jsonData = pm.response.json();",
+                            "    pm.expect(jsonData.message.order).to.have.property('id');",
+                            "    pm.collectionVariables.set(\"order_id\", jsonData.message.order.id);",
+                            "});"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Status API",
+            "request": {
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "url": {
+                    "raw": "{{base_url}}/status",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "status"
+                    ]
+                },
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n  \"context\": {\n    \"domain\": \"ONDC:RET10\",\n    \"action\": \"status\",\n    \"bap_id\": \"test-bap.com\",\n    \"bap_uri\": \"https://test-bap.com\",\n    \"transaction_id\": \"{{$guid}}\",\n    \"message_id\": \"{{$guid}}\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"message\": {\n    \"order_id\": \"{{order_id}}\"\n  }\n}"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Status code is 200\", function () {",
+                            "    pm.response.to.have.status(200);",
+                            "});",
+                            "",
+                            "pm.test(\"Response has valid state\", function () {",
+                            "    var jsonData = pm.response.json();",
+                            "    pm.expect(jsonData.message.order).to.have.property('state');",
+                            "});"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ]
+        }
+    ],
+    "variable": [
+        {
+            "key": "base_url",
+            "value": "http://localhost:5555"
+        },
+        {
+            "key": "order_id",
+            "value": "ORD-1"
+        }
+    ]
+}

@@ -1,0 +1,36 @@
+{
+    "data": {
+        "bpp/providers": [
+            {
+                "id": "P-12345",
+                "items": [
+                    {
+                        "id": "item-1",
+                        "descriptor": {
+                            "name": "Test Product",
+                            "short_desc": "Test product description",
+                            "long_desc": "Long description of test product",
+                            "images": []
+                        },
+                        "price": {
+                            "currency": "INR",
+                            "value": "100"
+                        },
+                        "category_id": "CAT-001",
+                        "fulfillment_id": "F1",
+                        "location_id": "L1"
+                    }
+                ],
+                "categories": [
+                    {
+                        "id": "CAT-001",
+                        "descriptor": {
+                            "name": "Test Category"
+                        }
+                    }
+                ]
+            }
+        ]
+    },
+    "data_type": "catalog"
+}

@@ -1,0 +1,25 @@
+{
+  "name": "retail-bpp-service",
+  "version": "1.0.0",
+  "description": "ONDC Reference BPP Microservice - Complete Beckn Protocol Implementation",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "test": "node test-scripts/test-search.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "cors": "^2.8.5",
+    "uuid": "^13.0.0",
+    "axios": "^1.12.2",
+    "crypto": "^1.0.1",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.0"
+  },
+  "keywords": ["ondc", "bpp", "beckn", "ecommerce", "microservice"],
+  "author": "ONDC Auto-Onboarder",
+  "license": "MIT"
+}
