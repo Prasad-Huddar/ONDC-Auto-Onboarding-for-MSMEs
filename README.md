@@ -27,10 +27,27 @@ A production-ready AI-powered platform that automates ONDC onboarding for Micro,
 
 ## Flow Architecture
 
-Below is the architectural flow diagram representing how an MSME merchant goes from registration to live on the ONDC network using the Auto-Onboarding system.
+Below is a visual representation of how an MSME merchant goes from registration to live on the ONDC network using the Auto-Onboarding system.
+
+### Visual Workflow Diagram
+
+![ONDC Auto-Onboarding Workflow Architecture](public/workflow_architecture.png)
+
+### Interactive System Flow Chart
 
 ```mermaid
 graph TD
+    %% Define Styles
+    classDef merchant fill:#ECEFF1,stroke:#37474F,stroke-width:2px,color:#263238;
+    classDef auth fill:#E1BEE7,stroke:#6A1B9A,stroke-width:2px,color:#4A148C;
+    classDef doc fill:#BBDEFB,stroke:#1565C0,stroke-width:2px,color:#0D47A1;
+    classDef ai fill:#C8E6C9,stroke:#2E7D32,stroke-width:2px,color:#1B5E20;
+    classDef comp fill:#FFE0B2,stroke:#EF6C00,stroke-width:2px,color:#E65100;
+    classDef test fill:#F3E5F5,stroke:#8E24AA,stroke-width:2px,color:#4A148C;
+    classDef deploy fill:#FFCDD2,stroke:#C62828,stroke-width:2px,color:#B71C1C;
+    classDef db fill:#CFD8DC,stroke:#455A64,stroke-width:2px,color:#263238;
+
+    %% Node Definitions
     A[MSME Merchant] -->|1. Authenticates| B(Clerk Auth Service)
     B -->|Creates Session| C[Merchant Dashboard]
     
@@ -53,6 +70,16 @@ graph TD
     
     C -->|6. Go Live| O[Production Deployment Engine]
     O -->|Generates BPP Node.js Config| P[ONDC Network Registry]
+
+    %% Apply Styles
+    class A merchant;
+    class B,C auth;
+    class D,F doc;
+    class G,H ai;
+    class I,J,K,L comp;
+    class M,N test;
+    class O,P deploy;
+    class E db;
 ```
 
 ### Onboarding Steps Breakdown
