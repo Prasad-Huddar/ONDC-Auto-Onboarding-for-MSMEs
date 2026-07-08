@@ -32,6 +32,11 @@ export default defineConfig({
         // External dependencies that should not be bundled
         "express",
         "cors",
+        "sharp",
+        "@tensorflow/tfjs-node",
+        "@tensorflow/tfjs",
+        "@tensorflow-models/mobilenet",
+        "@tensorflow-models/coco-ssd"
       ],
       output: {
         format: "es",
