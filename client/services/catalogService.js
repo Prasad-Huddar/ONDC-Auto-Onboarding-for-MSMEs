@@ -1,4 +1,66 @@
 export const catalogService = {
+  async analyzeImages(images, authHeaders = {}) {
+    try {
+      const formData = new FormData();
+      images.forEach((image) => {
+        formData.append('images', image);
+      });
+
+      const response = await fetch('/api/products/analyze-batch', {
+        method: 'POST',
+        headers: {
+          'X-User-Id': authHeaders['X-User-Id'] || 'anonymous'
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error('Image analysis failed');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const items = [];
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        
+        buffer += decoder.decode(value, { stream: true });
+        let newlineIndex;
+        
+        while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+          const line = buffer.slice(0, newlineIndex);
+          buffer = buffer.slice(newlineIndex + 1);
+          
+          if (line.trim()) {
+            try {
+              const data = JSON.parse(line);
+              if (data.item) items.push(data.item);
+              if (data.progress && authHeaders.onProgress) {
+                authHeaders.onProgress(data.progress);
+              }
+            } catch (e) {
+              console.warn('Failed to parse stream line', e);
+            }
+          }
+        }
+      }
+
+      return {
+        success: true,
+        items
+      };
+    } catch (error) {
+      console.error('Analyze images error:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to analyze images'
+      };
+    }
+  },
+
   async generateProductCatalog(images, businessInfo, authHeaders = {}) {
     try {
       const formData = new FormData();
@@ -22,16 +84,46 @@ export const catalogService = {
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Catalog generation failed');
+        throw new Error('Catalog generation failed');
       }
 
-      const result = await response.json();
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResult = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        
+        buffer += decoder.decode(value, { stream: true });
+        let newlineIndex;
+        
+        while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+          const line = buffer.slice(0, newlineIndex);
+          buffer = buffer.slice(newlineIndex + 1);
+          
+          if (line.trim()) {
+            try {
+              const data = JSON.parse(line);
+              if (data.progress && authHeaders.onProgress) {
+                authHeaders.onProgress(data.progress);
+              }
+              if (data.type === 'result') {
+                finalResult = data;
+              }
+            } catch (e) {
+              console.warn('Failed to parse stream line', e);
+            }
+          }
+        }
+      }
+
       return {
         success: true,
-        products: result.products || [],
-        summary: result.summary || {
-          totalProducts: result.products?.length || 0,
+        products: finalResult?.products || [],
+        summary: finalResult?.summary || {
+          totalProducts: finalResult?.products?.length || 0,
           categories: [],
           estimatedValue: 0,
           averagePrice: 0,

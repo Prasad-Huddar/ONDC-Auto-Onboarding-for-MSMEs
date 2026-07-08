@@ -123,13 +123,18 @@ export default function BPPConfiguration() {
           if (businessData.profile) {
             setBusinessProfile(businessData.profile);
             
-            // Auto-fill business info from Business Profile module
+            const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+            const bizNameFormatted = businessData.profile.business_name ? businessData.profile.business_name.toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+            
             setFormData(prev => ({
               ...prev,
               providerName: businessData.profile.business_name || '',
               providerId: businessData.profile.gstin || `P-${userId?.substring(0, 6) || 'PROV'}`,
               supportEmail: businessData.profile.contact_email || '',
-              supportPhone: businessData.profile.contact_phone || ''
+              supportPhone: businessData.profile.contact_phone || '',
+              configName: businessData.profile.business_name ? `${businessData.profile.business_name} BPP Config` : prev.configName,
+              bppBaseUrl: isLocal ? 'http://localhost:8080/api/bpp' : (bizNameFormatted ? `https://api.${bizNameFormatted}.com/bpp` : ''),
+              callbackUrl: isLocal ? 'http://localhost:5051/bpp/receiver/callback' : (bizNameFormatted ? `https://api.${bizNameFormatted}.com/callback` : '')
             }));
           }
         }

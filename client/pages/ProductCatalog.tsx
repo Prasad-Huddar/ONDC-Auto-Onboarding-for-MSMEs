@@ -101,6 +101,15 @@ const categories = [
   'Books & Media',
 ];
 
+interface AnalyzedItem {
+  id: number;
+  name: string;
+  price: string | number;
+  color: string;
+  brand: string;
+  other: string;
+}
+
 export default function ProductCatalog() {
   const navigate = useNavigate();
   const { updateStepProgress, completeStep, getStepData, canProceedToStep } = useWorkflow();
@@ -136,6 +145,45 @@ export default function ProductCatalog() {
   const [showClusters, setShowClusters] = useState(false);
   const [taxonomyValidation, setTaxonomyValidation] = useState<any>(null);
   const [isValidatingTaxonomy, setIsValidatingTaxonomy] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [hasAnalyzed, setHasAnalyzed] = useState(false);
+  const [analyzedItems, setAnalyzedItems] = useState<AnalyzedItem[]>([]);
+  const [analyzeProgress, setAnalyzeProgress] = useState(0);
+
+  const handleAnalyzeImages = async () => {
+    if (productImages.length === 0) {
+      toast.error('Please upload images first');
+      return;
+    }
+    setValidationErrors([]); // Clear validation errors
+    setIsAnalyzing(true);
+    setAnalyzeProgress(0);
+    toast.info('Analyzing images...');
+    
+    try {
+      const authHeaders = {
+        'X-User-Id': userId || 'anonymous',
+        onProgress: (progress: number) => {
+          setAnalyzeProgress(progress);
+        }
+      };
+      
+      const result = await catalogService.analyzeImages(productImages, authHeaders);
+      
+      if (result.success && result.items) {
+        setAnalyzedItems(result.items);
+        setHasAnalyzed(true);
+        toast.success('Images analyzed successfully. Please review the detected items.');
+      }
+    } catch (error: any) {
+      toast.error('Error analyzing images: ' + error.message);
+    } finally {
+      setTimeout(() => {
+        setIsAnalyzing(false);
+        setAnalyzeProgress(0);
+      }, 500);
+    }
+  };
 
   // ONDC Taxonomy mappings - Updated to include General and more categories
   const ondcTaxonomy = {
@@ -156,6 +204,7 @@ export default function ProductCatalog() {
   // Drag and drop functionality for images
   const onDrop = useCallback((acceptedFiles: File[]) => {
     setProductImages(acceptedFiles);
+    setValidationErrors([]); // Clear validation errors when new images uploaded
     toast.success(`🖼️ Uploaded ${acceptedFiles.length} product images for AI analysis`);
   }, []);
 
@@ -301,13 +350,25 @@ export default function ProductCatalog() {
       // Use authenticated user ID for API calls
       const authHeaders = {
         'X-User-Id': userId || 'anonymous',
+        onProgress: (progress: number) => {
+          setCatalogGeneration(prev => ({
+            ...prev,
+            progress: progress,
+            generatedCount: Math.round((progress / 100) * productImages.length)
+          }));
+        }
       };
 
       console.log('Generating catalog with userId:', userId || 'anonymous');
 
+      let finalDescription = generationInput.description;
+      if (analyzedItems.length > 0) {
+        finalDescription = JSON.stringify(analyzedItems);
+      }
+
       // Use real AI catalog service that calls backend API
       const businessInfo = {
-        description: generationInput.description
+        description: finalDescription
       };
 
       const result = await catalogService.generateProductCatalog(productImages, businessInfo, authHeaders);
@@ -541,6 +602,68 @@ export default function ProductCatalog() {
     }
   };
 
+  const exportCsvReport = () => {
+    if (products.length === 0) {
+      toast.error('No products to export');
+      return;
+    }
+    const headers = ['ID', 'Name', 'Description', 'Category', 'Price', 'MRP', 'Stock', 'Brand', 'Color', 'Size'];
+    const csvRows = [headers.join(',')];
+    products.forEach(p => {
+      const attrs = p.attributes || {};
+      const row = [
+        p.id,
+        `"${(p.name || '').replace(/"/g, '""')}"`,
+        `"${(p.description || '').replace(/"/g, '""')}"`,
+        `"${p.category || ''}"`,
+        p.price,
+        p.mrp,
+        p.stockQuantity,
+        `"${attrs.brand || ''}"`,
+        `"${attrs.color || ''}"`,
+        `"${attrs.size || ''}"`
+      ];
+      csvRows.push(row.join(','));
+    });
+    
+    const csvContent = csvRows.join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ondc-catalog-report-${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success('CSV Report exported successfully!');
+  };
+
+  const handleSaveProduct = async (updatedProduct: Product) => {
+    try {
+      const authHeaders = {
+        'X-User-Id': userId || 'anonymous',
+        'Content-Type': 'application/json',
+      };
+      
+      const response = await fetch(`/api/products/${updatedProduct.id}`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify(updatedProduct)
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to update product in database');
+      }
+      
+      setProducts(prev => prev.map(p => p.id === updatedProduct.id ? updatedProduct : p));
+      setEditingProduct(null);
+      toast.success('Product updated successfully');
+    } catch (error: any) {
+      toast.error(error.message);
+    }
+  };
+
   const workflowProgress = Math.min(35 + (products.length / 100) * 30, 100); // 35% base + up to 30% for products
 
   // Validation function - only validate inputs before generation
@@ -569,6 +692,14 @@ export default function ProductCatalog() {
       if (lines.length < productImages.length) {
         // Not an error, just a warning - we'll use image analysis for missing descriptions
         console.log(`Note: ${productImages.length} images but only ${lines.length} description lines. Missing products will use image analysis.`);
+      }
+    }
+
+    // Validate mandatory price if using analyzedItems
+    if (analyzedItems.length > 0) {
+      const missingPrices = analyzedItems.filter(item => !item.price || item.price.toString().trim() === '');
+      if (missingPrices.length > 0) {
+        errors.push(`❌ Price is mandatory for all items. Please add price for ${missingPrices.length} item(s).`);
       }
     }
 
@@ -893,6 +1024,43 @@ export default function ProductCatalog() {
                     </div>
                   </div>
                 )}
+                
+                {productImages.length > 0 && (
+                  <Button
+                    className="mt-4 w-full max-w-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAnalyzeImages();
+                    }}
+                    disabled={isAnalyzing}
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                        Analyzing...
+                      </>
+                    ) : (
+                      <>
+                        <Brain className="h-4 w-4 mr-2" />
+                        Analyze Images
+                      </>
+                    )}
+                  </Button>
+                )}
+                {isAnalyzing && (
+                  <div className="w-full mt-4 space-y-2">
+                    <div className="flex justify-between text-xs text-purple-600 dark:text-purple-400 font-medium">
+                      <span>Analyzing Images...</span>
+                      <span>{analyzeProgress}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+                      <div 
+                        className="bg-purple-600 h-2 rounded-full transition-all duration-300"
+                        style={{ width: `${analyzeProgress}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -911,16 +1079,83 @@ export default function ProductCatalog() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="productDescription">Enter product description</Label>
-                  <Textarea
-                    id="productDescription"
-                    value={generationInput.description}
-                    onChange={(e) => setGenerationInput(prev => ({ ...prev, description: e.target.value }))}
-                    placeholder="Describe your products, business type, or the category of items you sell. This helps AI generate more accurate product details..."
-                    rows={6}
-                    className="w-full resize-none"
-                  />
-                  <p className="text-xs text-gray-500">This description helps our AI understand your products better for catalog generation.</p>
+                  <Label>Product Details</Label>
+                  {analyzedItems.length > 0 ? (
+                    <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+                      {analyzedItems.map((item, index) => (
+                        <div key={item.id} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-100 dark:border-gray-700 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm text-gray-500">{index + 1}.</span>
+                            <Input 
+                              value={item.name} 
+                              onChange={e => {
+                                const newItems = [...analyzedItems];
+                                newItems[index].name = e.target.value;
+                                setAnalyzedItems(newItems);
+                              }} 
+                              className="h-8 text-sm font-medium" 
+                              placeholder="Product Name"
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                            <Input 
+                              placeholder="Color/Flavour" 
+                              value={item.color} 
+                              onChange={e => {
+                                const newItems = [...analyzedItems];
+                                newItems[index].color = e.target.value;
+                                setAnalyzedItems(newItems);
+                              }} 
+                              className="h-8 text-xs" 
+                            />
+                            <Input 
+                              placeholder="Brand" 
+                              value={item.brand} 
+                              onChange={e => {
+                                const newItems = [...analyzedItems];
+                                newItems[index].brand = e.target.value;
+                                setAnalyzedItems(newItems);
+                              }} 
+                              className="h-8 text-xs" 
+                            />
+                            <Input 
+                              placeholder="Price (₹)" 
+                              type="number" 
+                              value={item.price} 
+                              onChange={e => {
+                                const newItems = [...analyzedItems];
+                                newItems[index].price = e.target.value;
+                                setAnalyzedItems(newItems);
+                              }} 
+                              className="h-8 text-xs" 
+                            />
+                            <Input 
+                              placeholder="Other" 
+                              value={item.other} 
+                              onChange={e => {
+                                const newItems = [...analyzedItems];
+                                newItems[index].other = e.target.value;
+                                setAnalyzedItems(newItems);
+                              }} 
+                              className="h-8 text-xs" 
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <Textarea
+                        id="productDescription"
+                        value={generationInput.description}
+                        onChange={(e) => setGenerationInput(prev => ({ ...prev, description: e.target.value }))}
+                        placeholder="Click 'Analyze Images' to detect products, or describe them here..."
+                        rows={6}
+                        className="w-full resize-none"
+                      />
+                      <p className="text-xs text-gray-500">This description helps our AI understand your products better for catalog generation.</p>
+                    </>
+                  )}
                 </div>
                 <div className="pt-4 border-t">
                   <h4 className="font-medium mb-2">Generation Summary</h4>
@@ -954,55 +1189,20 @@ export default function ProductCatalog() {
 
           {catalogGeneration.status === 'generating' && (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="space-y-4 p-6 bg-blue-50 dark:bg-blue-900/10 rounded-xl border border-blue-200 dark:border-blue-800 shadow-sm"
+              className="space-y-3 p-4 bg-blue-50 dark:bg-blue-900/10 rounded-lg border border-blue-200 dark:border-blue-800 shadow-sm"
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <Brain className="h-6 w-6 text-blue-600 animate-pulse" />
-                    <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full animate-ping"></div>
-                  </div>
-                  <div>
-                    <span className="font-semibold text-blue-800 dark:text-blue-200 text-lg">
-                      AI Catalog Generation in Progress
-                    </span>
-                    <p className="text-sm text-blue-600 dark:text-blue-300">
-                      Processing {catalogGeneration.generatedCount} of {catalogGeneration.totalTarget} products
-                    </p>
-                  </div>
+                <div className="flex items-center gap-2">
+                  <RefreshCw className="h-4 w-4 text-blue-600 animate-spin" />
+                  <span className="font-medium text-blue-800 dark:text-blue-200 text-sm">
+                    AI Generating Catalog: {catalogGeneration.generatedCount} of {catalogGeneration.totalTarget} products
+                  </span>
                 </div>
-                <div className="text-right">
-                  <span className="font-bold text-blue-600 text-2xl">{Math.round(catalogGeneration.progress)}%</span>
-                  <p className="text-xs text-blue-500">Complete</p>
-                </div>
+                <span className="font-bold text-blue-600 text-sm">{Math.round(catalogGeneration.progress)}%</span>
               </div>
-
-              <div className="space-y-2">
-                <Progress value={catalogGeneration.progress} className="h-4 bg-blue-100 dark:bg-blue-900 rounded-full" />
-                <div className="flex justify-between text-xs text-blue-600 dark:text-blue-300">
-                  <span>Analyzing images & business context</span>
-                  <span>Generating products</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="text-center p-3 bg-white/50 dark:bg-white/10 rounded-lg">
-                  <Sparkles className="h-5 w-5 text-purple-600 mx-auto mb-1 animate-spin" />
-                  <p className="text-xs font-medium text-purple-700 dark:text-purple-300">AI Processing</p>
-                </div>
-                <div className="text-center p-3 bg-white/50 dark:bg-white/10 rounded-lg">
-                  <Package className="h-5 w-5 text-green-600 mx-auto mb-1 animate-bounce" />
-                  <p className="text-xs font-medium text-green-700 dark:text-green-300">Generating Product Catalog</p>
-                </div>
-              </div>
-
-              <div className="text-center">
-                <p className="text-sm text-blue-600 dark:text-blue-300 italic">
-                  This process runs in the background. You can navigate away and return later.
-                </p>
-              </div>
+              <Progress value={catalogGeneration.progress} className="h-2 bg-blue-100 dark:bg-blue-900 rounded-full" />
             </motion.div>
           )}
 
@@ -1035,7 +1235,7 @@ export default function ProductCatalog() {
           <div className="flex flex-col sm:flex-row gap-3">
             <Button
               onClick={generateCatalog}
-              disabled={catalogGeneration.status === 'generating' || validationErrors.length > 0}
+              disabled={catalogGeneration.status === 'generating' || validationErrors.length > 0 || (!hasAnalyzed && productImages.length > 0)}
               className="bg-purple-600 hover:bg-purple-700 text-white shadow-lg transition-all flex-1 sm:flex-initial"
               size="lg"
             >
@@ -1068,34 +1268,20 @@ export default function ProductCatalog() {
                 )}
               </Button>
             )}
+
+            {products.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={exportCsvReport}
+                size="lg"
+                className="flex-1 sm:flex-initial text-green-600 border-green-600 hover:bg-green-50"
+              >
+                <Download className="h-5 w-5 mr-2" />
+                Export CSV Report
+              </Button>
+            )}
           </div>
         </div>
-
-
-
-
-
-
-
-
-        {products.length === 0 && (
-          <div className="text-center py-12">
-            <Package className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">No User Products Found</h3>
-            <p className="text-gray-500 mb-4">
-              Please upload product images and enter descriptions to generate your catalog.<br />
-              Go to the "Upload Product Images" section above to get started.
-            </p>
-            <div className="max-w-md mx-auto bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 border border-blue-200 dark:border-blue-800">
-              <h4 className="font-medium text-blue-800 dark:text-blue-200 mb-2">📋 What You Need:</h4>
-              <ul className="text-sm text-blue-700 dark:text-blue-300 text-left space-y-1">
-                <li>• At least 10 product images (JPG, PNG, WebP)</li>
-                <li>• Product descriptions (optional but recommended)</li>
-                <li>• Business information for better AI analysis</li>
-              </ul>
-            </div>
-          </div>
-        )}
 
 
         {/* Product Details Modal */}
@@ -1314,6 +1500,62 @@ export default function ProductCatalog() {
               Next: Taxonomy Mapping
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
+          </div>
+        )}
+        {editingProduct && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+              <div className="p-6 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
+                <h3 className="text-xl font-bold">Edit Product</h3>
+                <Button variant="ghost" size="sm" onClick={() => setEditingProduct(null)}>
+                  <X className="h-5 w-5" />
+                </Button>
+              </div>
+              <div className="p-6 overflow-y-auto space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Product Name</Label>
+                    <Input value={editingProduct.name} onChange={e => setEditingProduct({...editingProduct, name: e.target.value})} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Category</Label>
+                    <Input value={editingProduct.category} onChange={e => setEditingProduct({...editingProduct, category: e.target.value})} />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Description</Label>
+                  <Textarea value={editingProduct.description} onChange={e => setEditingProduct({...editingProduct, description: e.target.value})} rows={3} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Price (₹)</Label>
+                    <Input type="number" value={editingProduct.price} onChange={e => setEditingProduct({...editingProduct, price: Number(e.target.value)})} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>MRP (₹)</Label>
+                    <Input type="number" value={editingProduct.mrp} onChange={e => setEditingProduct({...editingProduct, mrp: Number(e.target.value)})} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label>Brand</Label>
+                    <Input value={editingProduct.attributes?.brand || ''} onChange={e => setEditingProduct({...editingProduct, attributes: {...(editingProduct.attributes || {}), brand: e.target.value}})} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Color</Label>
+                    <Input value={editingProduct.attributes?.color || ''} onChange={e => setEditingProduct({...editingProduct, attributes: {...(editingProduct.attributes || {}), color: e.target.value}})} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Size</Label>
+                    <Input value={editingProduct.attributes?.size || ''} onChange={e => setEditingProduct({...editingProduct, attributes: {...(editingProduct.attributes || {}), size: e.target.value}})} />
+                  </div>
+                </div>
+              </div>
+              <div className="p-6 border-t border-gray-100 dark:border-gray-700 flex justify-end gap-3">
+                <Button variant="outline" onClick={() => setEditingProduct(null)}>Cancel</Button>
+                <Button onClick={() => handleSaveProduct(editingProduct)} className="bg-purple-600 hover:bg-purple-700 text-white">Save Changes</Button>
+              </div>
+            </div>
           </div>
         )}
       </div>

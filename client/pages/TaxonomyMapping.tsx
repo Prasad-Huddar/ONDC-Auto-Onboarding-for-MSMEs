@@ -653,7 +653,6 @@ export default function TaxonomyMapping() {
                       <th className="text-left py-3 px-4 font-medium text-gray-900 dark:text-white">ONDC Taxonomy Category</th>
                       <th className="text-left py-3 px-4 font-medium text-gray-900 dark:text-white">Taxonomy Code</th>
                       <th className="text-left py-3 px-4 font-medium text-gray-900 dark:text-white">Status</th>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900 dark:text-white">Confidence</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -703,23 +702,6 @@ export default function TaxonomyMapping() {
                               </Badge>
                             );
                           })()}
-                        </td>
-                        <td className="py-3 px-4">
-                          {product.confidence ? (
-                            <div className="flex items-center">
-                              <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden mr-2">
-                                <div
-                                  className={`h-full ${product.confidence >= 0.85 ? 'bg-green-500' :
-                                    product.confidence >= 0.60 ? 'bg-yellow-500' : 'bg-red-500'
-                                    }`}
-                                  style={{ width: `${product.confidence * 100}%` }}
-                                ></div>
-                              </div>
-                              <span className="text-sm">{Math.round(product.confidence * 100)}%</span>
-                            </div>
-                          ) : (
-                            <span className="text-sm text-gray-500">-</span>
-                          )}
                         </td>
                       </tr>
                     ))}

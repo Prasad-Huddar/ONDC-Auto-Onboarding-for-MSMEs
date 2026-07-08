@@ -4,7 +4,7 @@ import cors from "cors";
 // import swaggerUi from "swagger-ui-express"; // Removed
 import { connectToDatabase } from "./db.js";
 import { handleDemo } from "./routes/demo.js";
-import { listProducts, getProduct, createProduct, updateProduct, deleteProduct, generateProducts, clearProducts } from "./routes/products.js";
+import { listProducts, getProduct, createProduct, updateProduct, deleteProduct, generateProducts, clearProducts, analyzeBatchImages } from "./routes/products.js";
 import { validateProductsForExport } from "./routes/productValidation.js";
 import { handleGoogleVisionOCR, handleDocumentUpload, handleGetDocuments } from "./routes/ocr.js";
 import { processDocumentRoute, getDocumentsRoute, getDocumentRoute, updateDocumentFieldRoute, validateDocumentRoute, getDocumentProgressRoute } from "./routes/documents.js";
@@ -83,6 +83,7 @@ export async function createServer(staticPath?: string) {
   app.put("/api/products/:id", updateProduct);
   app.delete("/api/products/:id", deleteProduct);
   app.post("/api/products/generate", generateProducts);
+  app.post("/api/products/analyze-batch", analyzeBatchImages);
   app.post("/api/products/clear", clearProducts);
   app.post("/api/products/validate-export", validateProductsForExport);
 

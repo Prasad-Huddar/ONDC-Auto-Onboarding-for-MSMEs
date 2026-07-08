@@ -90,12 +90,14 @@ export const runComplianceCheck: RequestHandler = async (req, res) => {
     let reportId: string | null = null;
     if (pool) {
       try {
+        const generatedId = uuidv4();
         const reportResult = await pool.query(
           `INSERT INTO compliance_reports 
-           (business_id, user_id, score, status, issues_count, fixed_issues_count, pending_issues_count, report_data)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           (id, business_id, user_id, score, status, issues_count, fixed_issues_count, pending_issues_count, report_data)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING id`,
           [
+            generatedId,
             `business-${userId}`,
             userId,
             overallScore,

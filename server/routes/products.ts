@@ -536,6 +536,9 @@ export const generateProducts: RequestHandler = async (req, res) => {
         });
       }
 
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Transfer-Encoding', 'chunked');
+
       console.log(`\n========================================`);
       console.log(`DYNAMIC PRODUCT GENERATION`);
       console.log(`User: ${userId}`);
@@ -557,14 +560,30 @@ export const generateProducts: RequestHandler = async (req, res) => {
         }
       }
 
+      // Try to parse description as JSON array first (new structured format)
+      let parsedItems: any[] = [];
+      let isJsonDescription = false;
+      try {
+        if (description.trim().startsWith('[')) {
+          parsedItems = JSON.parse(description);
+          isJsonDescription = true;
+          console.log(`\n--- Parsed JSON description array with ${parsedItems.length} items ---`);
+        }
+      } catch (e) {
+        console.warn('Failed to parse JSON description, falling back to text lines');
+      }
+
       // Parse description lines - ACCEPTS ANY FORMAT
       // Supports: "Product-Attr-Price", "Product, Attr, Rs 100", "Product | Attr | 100" etc.
-      const descriptionLines = description.split('\n').filter((line: string) => line.trim().length > 0);
-      console.log(`\n--- Parsed ${descriptionLines.length} lines from user description ---`);
-      descriptionLines.forEach((line: string, i: number) => {
-        console.log(`   Line ${i + 1}: "${line.trim()}"`);
-      });
-      console.log(``);
+      let descriptionLines: string[] = [];
+      if (!isJsonDescription) {
+        descriptionLines = description.split('\n').filter((line: string) => line.trim().length > 0);
+        console.log(`\n--- Parsed ${descriptionLines.length} lines from user description ---`);
+        descriptionLines.forEach((line: string, i: number) => {
+          console.log(`   Line ${i + 1}: "${line.trim()}"`);
+        });
+        console.log(``);
+      }
 
       // Process each image with corresponding description line
       for (let i = 0; i < images.length; i++) {
@@ -572,14 +591,28 @@ export const generateProducts: RequestHandler = async (req, res) => {
         const productId = uuidv4();
 
         // Get corresponding description line
-        const descLine = descriptionLines[i] || '';
+        let descLine = descriptionLines[i] || '';
         const imageName = image.originalname || `product-${i + 1}.jpg`;
 
         // Try to parse from description ONLY if description exists
-        let parsedProduct = null;
+        let parsedProduct: any = null;
         let hasRealDescription = false;
 
-        if (descLine && descLine.trim().length > 0) {
+        if (isJsonDescription && parsedItems[i]) {
+          const jsonItem = parsedItems[i];
+          parsedProduct = {
+            name: jsonItem.name || `Product ${i + 1}`,
+            attributes: jsonItem.other || '',
+            price: jsonItem.price ? parseFloat(jsonItem.price) : 0,
+            color: jsonItem.color || '',
+            brand: jsonItem.brand || '',
+            size: jsonItem.size || '',
+            quantity: 1,
+            unit: 'piece'
+          };
+          hasRealDescription = true;
+          descLine = `[Structured UI Input] ${parsedProduct.name}`;
+        } else if (descLine && descLine.trim().length > 0) {
           parsedProduct = advancedParseProductLine(descLine);
           hasRealDescription = true;
         }
@@ -730,7 +763,7 @@ export const generateProducts: RequestHandler = async (req, res) => {
 
         // Calculate realistic specs based on category
         const specs = estimateProductSpecs(category, productPrice);
-        const estimatedMrp = productPrice > 0 ? Math.ceil(productPrice * specs.mrpMultiplier / 10) * 10 : 0;
+        const estimatedMrp = productPrice > 0 ? productPrice : 0;
         const estimatedWeight = Math.round(specs.weight * (0.9 + Math.random() * 0.2));
         const estimatedDims = {
           length: Math.round(specs.dimensions.length * (0.9 + Math.random() * 0.2)),
@@ -811,6 +844,10 @@ export const generateProducts: RequestHandler = async (req, res) => {
         }
 
         generatedProducts.push(product);
+
+        // Send progress chunk
+        const progress = Math.round(((i + 1) / images.length) * 100);
+        res.write(JSON.stringify({ progress }) + '\n');
       }
 
       // Update onboarding progress
@@ -856,7 +893,8 @@ export const generateProducts: RequestHandler = async (req, res) => {
       console.log(`Average Stock: ${Math.round(avgStock)} units per product`);
       console.log(`========================================\n`);
 
-      res.json({
+      res.write(JSON.stringify({
+        type: 'result',
         success: true,
         products: generatedProducts,
         summary: {
@@ -871,13 +909,16 @@ export const generateProducts: RequestHandler = async (req, res) => {
         },
         message: `Successfully generated ${generatedProducts.length} products using Enhanced Vision AI (YOLOv8 + CLIP + ViT)`,
         nextStep: '/taxonomy-mapping'
-      });
+      }) + '\n');
+      res.end();
     } catch (error: any) {
       console.error("Product generation error:", error);
-      res.status(500).json({
+      res.write(JSON.stringify({
+        type: 'result',
         success: false,
         error: error.message
-      });
+      }) + '\n');
+      res.end();
     }
   });
 };
@@ -947,3 +988,63 @@ function estimateProductSpecs(category: string, price: number): { weight: number
   return { weight, dimensions: dims, mrpMultiplier: multiplier };
 }
 
+export const analyzeBatchImages: RequestHandler = async (req, res) => {
+  upload.array("images", 50)(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+
+    try {
+      const images = (req.files as any[]) || [];
+      if (images.length === 0) {
+        return res.status(400).json({ success: false, error: "No images provided" });
+      }
+
+      // Enable streaming JSON lines response
+      res.setHeader('Content-Type', 'application/x-ndjson');
+      res.setHeader('Transfer-Encoding', 'chunked');
+
+      console.log(`Analyzing batch of ${images.length} images...`);
+
+      for (let i = 0; i < images.length; i++) {
+        const image = images[i];
+        let detectedName = "";
+        
+        try {
+          const { analyzeProductWithVision } = await import('../services/enhancedAIService.js');
+          const visionResult = await analyzeProductWithVision(image.buffer, "");
+          if (visionResult && visionResult.success && visionResult.productName) {
+            detectedName = visionResult.productName;
+            if (visionResult.detectedObjects && visionResult.detectedObjects.length > 0) {
+               detectedName += ` (${visionResult.detectedObjects.join(", ")})`;
+            }
+          }
+        } catch (e) {
+          console.warn(`Vision AI failed for image ${i+1}:`, (e as Error).message);
+        }
+
+        if (!detectedName) {
+          const filenameName = image.originalname.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' ');
+          detectedName = filenameName.charAt(0).toUpperCase() + filenameName.slice(1);
+        }
+
+        const item = {
+          id: i + 1,
+          name: detectedName,
+          price: '',
+          color: '',
+          brand: '',
+          other: ''
+        };
+        
+        const progress = Math.round(((i + 1) / images.length) * 100);
+        res.write(JSON.stringify({ progress, item }) + '\n');
+      }
+
+      res.end();
+    } catch (error: any) {
+      console.error("Batch analyze error:", error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+};

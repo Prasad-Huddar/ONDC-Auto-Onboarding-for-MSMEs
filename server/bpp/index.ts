@@ -5,6 +5,35 @@ import { v4 as uuidv4 } from 'uuid';
 // BPP Configuration storage (in production, use database)
 let bppCallbacks: any[] = [];
 
+// Helper to send asynchronous ONDC callbacks to the Buyer App
+const sendCallback = async (action: string, bapUri: string, payload: any, userId: string) => {
+  try {
+    // If testing locally with mock URLs, route to our internal callback handler
+    // so it shows up in the UI logs
+    const targetUrl = bapUri.includes('ondc.org') 
+      ? `http://localhost:${process.env.PORT || 8080}/api/ondc/callback`
+      : `${bapUri.replace(/\/$/, '')}/${action}`;
+
+    console.log(`📡 Sending ${action} callback to ${targetUrl}`);
+    
+    // For our internal UI handler, it expects { action, payload }
+    let requestBody = targetUrl.includes('/api/ondc/callback') 
+      ? { action, payload } 
+      : payload;
+
+    await fetch(targetUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Id': userId
+      },
+      body: JSON.stringify(requestBody)
+    });
+  } catch (error) {
+    console.error(`Failed to send ${action} callback:`, error);
+  }
+};
+
 // BPP Configuration JSON generator - Uses REAL data from database
 export async function generateBPPConfigJSON(userId?: string) {
   const pool = getPool();
@@ -251,21 +280,10 @@ export const handleBPPSearch = async (req: Request, res: Response) => {
       }
     };
 
-    // Store callback for frontend display
-    bppCallbacks.push({
-      id: Date.now(),
-      action: 'on_search',
-      timestamp: new Date().toISOString(),
-      payload: searchResponse,
-      received_at: new Date().toISOString(),
-      products_count: filteredProducts.length,
-      search_query: searchQuery
-    });
-
-    // Keep only last 50 callbacks
-    if (bppCallbacks.length > 50) {
-      bppCallbacks = bppCallbacks.slice(-50);
-    }
+    // Actually send the asynchronous callback to the BAP
+    setTimeout(() => {
+      sendCallback('on_search', req.body.context?.bap_uri || 'https://buyer-app.ondc.org/protocol/v1', searchResponse, userId);
+    }, 1000);
 
     console.log(`✅ BPP Search: Found ${filteredProducts.length} products for query "${searchQuery}"`);
 
@@ -446,16 +464,10 @@ export const handleBPPSelect = async (req: Request, res: Response) => {
       }
     };
 
-    // Store callback
-    bppCallbacks.push({
-      id: Date.now(),
-      action: 'on_select',
-      timestamp: new Date().toISOString(),
-      payload: selectResponse,
-      received_at: new Date().toISOString(),
-      items_count: itemsWithPrices.length,
-      total_value: grandTotal
-    });
+    // Actually send the asynchronous callback to the BAP
+    setTimeout(() => {
+      sendCallback('on_select', req.body.context?.bap_uri || 'https://buyer-app.ondc.org/protocol/v1', selectResponse, userId);
+    }, 1000);
 
     console.log(`✅ BPP Select: ${itemsWithPrices.length} items, Total: ₹${grandTotal}`);
 
@@ -672,17 +684,10 @@ export const handleBPPInit = async (req: Request, res: Response) => {
       }
     };
 
-    // Store callback
-    bppCallbacks.push({
-      id: Date.now(),
-      action: 'on_init',
-      timestamp: new Date().toISOString(),
-      payload: initResponse,
-      received_at: new Date().toISOString(),
-      items_count: itemsWithPrices.length,
-      total_value: grandTotal,
-      order_id: orderId
-    });
+    // Actually send the asynchronous callback to the BAP
+    setTimeout(() => {
+      sendCallback('on_init', req.body.context?.bap_uri || 'https://buyer-app.ondc.org/protocol/v1', initResponse, userId);
+    }, 1000);
 
     console.log(`✅ BPP Init: Order ${orderId} created with ${itemsWithPrices.length} items, Total: ₹${grandTotal}`);
 
@@ -913,18 +918,10 @@ export const handleBPPConfirm = async (req: Request, res: Response) => {
       }
     };
 
-    // Store callback
-    bppCallbacks.push({
-      id: Date.now(),
-      action: 'on_confirm',
-      timestamp: new Date().toISOString(),
-      payload: confirmResponse,
-      received_at: new Date().toISOString(),
-      order_id: orderId,
-      items_count: itemsWithPrices.length,
-      total_value: grandTotal,
-      customer: billing.name || 'Customer'
-    });
+    // Actually send the asynchronous callback to the BAP
+    setTimeout(() => {
+      sendCallback('on_confirm', req.body.context?.bap_uri || 'https://buyer-app.ondc.org/protocol/v1', confirmResponse, userId);
+    }, 1000);
 
     console.log(`✅ BPP Confirm: Order ${orderId} confirmed with ${itemsWithPrices.length} items, Total: ₹${grandTotal}`);
 
@@ -1051,16 +1048,10 @@ export const handleBPPStatus = async (req: Request, res: Response) => {
       }
     };
 
-    // Store callback
-    bppCallbacks.push({
-      id: Date.now(),
-      action: 'on_status',
-      timestamp: new Date().toISOString(),
-      payload: statusResponse,
-      received_at: new Date().toISOString(),
-      order_id: orderId,
-      order_state: currentState
-    });
+    // Actually send the asynchronous callback to the BAP
+    setTimeout(() => {
+      sendCallback('on_status', req.body.context?.bap_uri || 'https://buyer-app.ondc.org/protocol/v1', statusResponse, userId);
+    }, 1000);
 
     console.log(`📊 BPP Status: Order ${orderId} is ${currentState}`);
 
@@ -1140,15 +1131,10 @@ export const handleBPPTrack = async (req: Request, res: Response) => {
       }
     };
 
-    // Store callback
-    bppCallbacks.push({
-      id: Date.now(),
-      action: 'on_track',
-      timestamp: new Date().toISOString(),
-      payload: trackResponse,
-      received_at: new Date().toISOString(),
-      order_id: orderId
-    });
+    // Actually send the asynchronous callback to the BAP
+    setTimeout(() => {
+      sendCallback('on_track', req.body.context?.bap_uri || 'https://buyer-app.ondc.org/protocol/v1', trackResponse, userId);
+    }, 1000);
 
     console.log(`📍 BPP Track: Order ${orderId} tracking enabled`);
 
