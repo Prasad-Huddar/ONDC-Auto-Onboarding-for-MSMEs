@@ -116,20 +116,24 @@ export default function Analytics() {
       const userId = 'anonymous'; // Or get from auth if available
       const headers = { 'x-user-id': userId };
 
-      const [documentsRes, productsRes, apiTestsRes] = await Promise.all([
+      const [documentsRes, productsRes, complianceRes, apiTestsRes] = await Promise.all([
         fetch('/api/documents', { headers }),
         fetch('/api/products', { headers }),
-        fetch('/api/api-tests', { headers })
+        fetch('/api/compliance/latest', { headers }),
+        fetch('/api/ondc/logs', { headers })
       ]);
 
       const documents = documentsRes.ok ? await documentsRes.json() : [];
       const products = productsRes.ok ? await productsRes.json() : [];
-      const apiTests = apiTestsRes.ok ? await apiTestsRes.json() : [];
+      const compliance = complianceRes.ok ? await complianceRes.json() : null;
+      const apiTestsData = apiTestsRes.ok ? await apiTestsRes.json() : { logs: [] };
+      const apiTests = apiTestsData.logs || [];
 
       setDashboardData(prev => ({
         ...prev,
         documents,
         products,
+        compliance,
         apiTests
       }));
     } catch (error) {
@@ -143,11 +147,12 @@ export default function Analytics() {
 
   const workflowData = getAllStepData();
   const overallProgress = getWorkflowProgress();
+  const realComplianceScore = dashboardData.compliance?.overallScore || 0;
 
   // Chart data
   const progressData = [
     { name: 'Start', documents: 0, products: 0, compliance: 0 },
-    { name: 'Current', documents: dashboardData.documents.length, products: dashboardData.products.length, compliance: overallProgress },
+    { name: 'Current', documents: dashboardData.documents.length, products: dashboardData.products.length, compliance: realComplianceScore },
   ];
 
   const apiPerformanceData = [
@@ -160,8 +165,8 @@ export default function Analytics() {
   ];
 
   const complianceBreakdown = [
-    { name: 'Passed', value: overallProgress > 75 ? 94 : Math.round(overallProgress * 0.9), color: '#10b981' },
-    { name: 'Issues Found', value: overallProgress > 75 ? 6 : Math.max(0, 100 - Math.round(overallProgress * 0.9)), color: '#f59e0b' },
+    { name: 'Passed', value: realComplianceScore, color: '#10b981' },
+    { name: 'Issues Found', value: 100 - realComplianceScore, color: '#f59e0b' },
   ];
 
   const timeSavedData = [
@@ -184,8 +189,8 @@ export default function Analytics() {
     {
       process: 'Compliance Check',
       manual: 480,
-      ai: overallProgress > 50 ? 45 : 0,
-      saved: overallProgress > 50 ? 435 : 0,
+      ai: realComplianceScore > 50 ? 45 : 0,
+      saved: realComplianceScore > 50 ? 435 : 0,
       icon: <Shield className="h-4 w-4" />,
       color: 'purple'
     },
@@ -236,7 +241,7 @@ export default function Analytics() {
     },
     {
       title: 'Compliance Score',
-      value: overallProgress > 75 ? '94%' : `${Math.round(overallProgress * 0.9)}%`,
+      value: `${realComplianceScore}%`,
       change: 'Real-time check',
       trend: 'up',
       icon: <Shield className="h-5 w-5" />,

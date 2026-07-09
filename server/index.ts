@@ -10,10 +10,11 @@ import { handleGoogleVisionOCR, handleDocumentUpload, handleGetDocuments } from 
 import { processDocumentRoute, getDocumentsRoute, getDocumentRoute, updateDocumentFieldRoute, validateDocumentRoute, getDocumentProgressRoute } from "./routes/documents.js";
 import { generateCatalogRoute } from "./routes/catalog.js";
 import { uploadBusinessDocument, getBusinessProfile, updateBusinessProfileField, confirmBusinessProfile } from "./routes/business-docs.js";
-import { runComplianceCheck, getComplianceReport, getSectionDetails } from "./routes/compliance.js";
+import { runComplianceCheck, getComplianceReport, getSectionDetails, getLatestCompliance } from "./routes/compliance.js";
 import { generateConfig, deployBackend, checkDeploymentStatus, testConnectivity } from "./routes/deployment.js";
 import { testAPI, getAPITests, getAPITestStats } from "./routes/api-testing.js";
 import { testONDCEndpoint, runCompleteONDCFlow, getAPILogs, handleONDCallback, getCallbackLogs, validateONDCPayload } from "./routes/ondc-api-testing.js";
+import { getSettings, updateSettings } from "./routes/settings.js";
 // import { openApiSpec } from "./swagger/openapi.js"; // Removed
 import workflowRouter from "./routes/workflow.js";
 import aiRouter from "./routes/ai.js";
@@ -118,7 +119,8 @@ export async function createServer(staticPath?: string) {
   // Catalog generation
   app.post("/api/catalog/generate", generateCatalogRoute);
 
-  // Compliance check - Phase 3: Compliance Gatekeeper
+  // Compliance Checks
+  app.get("/api/compliance/latest", getLatestCompliance);
   app.get("/api/compliance/run", runComplianceCheck);
   app.get("/api/compliance/report/:reportId", getComplianceReport);
   app.get("/api/compliance/section/:sectionId", getSectionDetails);
@@ -141,6 +143,10 @@ export async function createServer(staticPath?: string) {
   app.post("/api/ondc/callback", handleONDCallback);
   app.get("/api/ondc/callbacks", getCallbackLogs);
   app.post("/api/ondc/validate-payload", validateONDCPayload);
+
+  // Settings
+  app.get("/api/settings", getSettings);
+  app.post("/api/settings", updateSettings);
 
   // Workflow integration routes
   app.use("/api/workflow", workflowRouter);

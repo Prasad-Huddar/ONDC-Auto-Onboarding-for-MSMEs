@@ -288,7 +288,7 @@ Date: ${new Date(o.created_at).toLocaleString()}
               <div>
                 <p className="text-sm text-gray-500">{t('orders.stat.pending')}</p>
                 <p className="text-2xl font-bold text-yellow-600">
-                  {orders.filter(o => o.state === 'Created' || o.state === 'Accepted').length}
+                  {orders.filter(o => ['Created', 'Accepted', 'In-progress'].includes(o.state)).length}
                 </p>
               </div>
               <div className="p-3 bg-yellow-100 dark:bg-yellow-900/30 rounded-full">

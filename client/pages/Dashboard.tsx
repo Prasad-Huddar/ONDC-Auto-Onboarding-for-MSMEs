@@ -61,15 +61,17 @@ export default function Dashboard() {
 
       const [documentsRes, productsRes, complianceRes, apiTestsRes] = await Promise.all([
         fetch('/api/documents', { headers }),
-        fetch('/api/products', { headers }),
-        fetch('/api/compliance/check', { method: 'POST', headers }),
-        fetch('/api/api-tests', { headers })
+        fetch('/api/product-catalog', { headers }),
+        fetch('/api/compliance/latest', { headers }),
+        fetch('/api/ondc/logs', { headers })
       ]);
 
       const documents = documentsRes.ok ? await documentsRes.json() : [];
-      const products = productsRes.ok ? await productsRes.json() : [];
+      const productsData = productsRes.ok ? await productsRes.json() : [];
+      const products = Array.isArray(productsData) ? productsData : (productsData.products || []);
       const compliance = complianceRes.ok ? await complianceRes.json() : null;
-      const apiTests = apiTestsRes.ok ? await apiTestsRes.json() : [];
+      const apiTestsData = apiTestsRes.ok ? await apiTestsRes.json() : { logs: [] };
+      const apiTests = apiTestsData.logs || [];
 
       setDashboardData({
         documents,

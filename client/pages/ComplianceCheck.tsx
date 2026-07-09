@@ -1266,14 +1266,14 @@ export default function ComplianceCheck() {
       {/* Details Modal */}
       {showDetailsModal && selectedSection && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={() => setShowDetailsModal(false)}>
-          <div className="bg-white dark:bg-gray-800 rounded-lg max-w-4xl w-full max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-card text-card-foreground border border-border rounded-lg max-w-4xl w-full max-h-[80vh] overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
                   {getSectionStatusIcon(selectedSection.status)}
                   <div>
                     <h2 className="text-xl font-bold">{selectedSection.title}</h2>
-                    <p className="text-gray-600 dark:text-gray-400">{selectedSection.description}</p>
+                    <p className="text-muted-foreground">{selectedSection.description}</p>
                   </div>
                 </div>
                 <Button
@@ -1292,7 +1292,7 @@ export default function ComplianceCheck() {
                       'bg-red-100 text-red-800'}>
                     {selectedSection.status.toUpperCase()}
                   </Badge>
-                  <span className="text-sm text-gray-600">
+                  <span className="text-sm text-muted-foreground">
                     Score: {selectedSection.score}/{selectedSection.maxScore}
                   </span>
                 </div>
@@ -1359,7 +1359,7 @@ export default function ComplianceCheck() {
                                       </Badge>
                                     )}
                                   </div>
-                                  <p className="text-gray-600 dark:text-gray-400 mb-3">{issue.description}</p>
+                                  <p className="text-muted-foreground mb-3">{issue.description}</p>
                                   <div className={`p-3 rounded border-l-4 ${severity === 'CRITICAL' ? 'bg-red-50 dark:bg-red-900/20 border-red-400' :
                                     severity === 'WARNING' ? 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-400' :
                                       'bg-blue-50 dark:bg-blue-900/20 border-blue-400'
@@ -1390,7 +1390,7 @@ export default function ComplianceCheck() {
                                   </div>
                                   {issue.references.length > 0 && (
                                     <div className="mt-3">
-                                      <p className="text-xs text-gray-500 mb-2">References:</p>
+                                      <p className="text-xs text-muted-foreground mb-2">References:</p>
                                       <div className="flex flex-wrap gap-1">
                                         {issue.references.map((ref, index) => (
                                           <Badge key={index} variant="outline" className="text-xs">
@@ -1444,7 +1444,7 @@ export default function ComplianceCheck() {
                 <div className="text-center py-8">
                   <CheckCircle className="mx-auto h-12 w-12 text-green-500 mb-4" />
                   <h3 className="text-lg font-medium text-green-600 mb-2">All Checks Passed!</h3>
-                  <p className="text-gray-600">This section has no compliance issues.</p>
+                  <p className="text-muted-foreground">This section has no compliance issues.</p>
                 </div>
               )}
             </div>

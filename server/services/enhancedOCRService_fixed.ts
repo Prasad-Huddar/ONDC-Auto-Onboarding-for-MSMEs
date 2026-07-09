@@ -265,26 +265,14 @@ const FIELD_PATTERNS = {
 
     // Address - FIXED to capture full multi-line address
     plant_office_address: {
-        pattern: /(?:Plant\/Office\s*Address|Office\s*Address|Address)[:\s]*([^
-]+(?:
-    [^
-] +) *?) (?=
-    (?: State | PIN | GSTIN | PAN | $)) / i,
-    label: 'Plant/Office Address',
+        pattern: /(?:Plant\/Office\s*Address|Office\s*Address|Address)[:\s]*([^\n]+(?:\n[^\n]+)*?)(?=\s*(?:State|PIN|GSTIN|PAN|$))/i,
+        label: 'Plant/Office Address',
         validator: (v: string) => v.length >= 10 && v.length <= 500,
-            extractor: (text: string) => {
-                // Try to capture full address including multiple lines
-                const patterns = [
-                /(?:Plant\/Office\s*Address|Office\s*Address|Principal\s*Place)[:\s]*([^
-                ] + (?:
-                    [^
-] +) *?)(?=
-                \s * (?: State | PIN | GSTIN | PAN | India | $))/i,
-                    / (?: Address)[: \s]* ([^
-] + (?:
-                            [^
-] +) *?)(?=
-                                \s * (?: State | PIN | GSTIN | PAN | India | $)) / i
+        extractor: (text: string) => {
+            // Try to capture full address including multiple lines
+            const patterns = [
+                /(?:Plant\/Office\s*Address|Office\s*Address|Principal\s*Place)[:\s]*([^\n]+(?:\n[^\n]+)*?)(?=\s*(?:State|PIN|GSTIN|PAN|India|$))/i,
+                /(?:Address)[:\s]*([^\n]+(?:\n[^\n]+)*?)(?=\s*(?:State|PIN|GSTIN|PAN|India|$))/i
             ];
 
                 for (const pattern of patterns) {

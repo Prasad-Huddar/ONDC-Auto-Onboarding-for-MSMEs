@@ -246,8 +246,8 @@ class ONDCComplianceService {
       await pool.query(
         `INSERT INTO compliance_checks (
           id, user_id, business_profile_id, status, checks_performed, 
-          results, overall_compliance_score, recommendations, created_at, updated_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          results, overall_compliance_score, recommendations, check_type, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           complianceCheck.id,
           complianceCheck.user_id,
@@ -257,6 +257,7 @@ class ONDCComplianceService {
           JSON.stringify(complianceCheck.results),
           complianceCheck.overall_compliance_score,
           JSON.stringify(complianceCheck.recommendations),
+          'full_scan',
           complianceCheck.created_at,
           complianceCheck.updated_at
         ]

@@ -25,7 +25,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { toast } from 'sonner';
 
 export default function Settings() {
-  const { settings, updateSetting } = useSettings();
+  const { settings, updateSetting, syncSettingsToDb } = useSettings();
   const { language, setLanguage, t } = useLanguage();
   const { addNotification } = useNotifications();
   const [isSaving, setIsSaving] = useState(false);
@@ -54,6 +54,9 @@ export default function Settings() {
           updateSetting(key as any, value);
         }
       });
+
+      // Sync settings to PostgreSQL backend
+      await syncSettingsToDb();
 
       addNotification({
         title: '✅ Settings Saved',

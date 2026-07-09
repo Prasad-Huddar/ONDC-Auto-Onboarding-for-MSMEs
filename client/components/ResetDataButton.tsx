@@ -74,14 +74,13 @@ export default function ResetDataButton({ className = '' }: ResetDataButtonProps
           )}
         </Button>
 
-        {/* Tooltip - Now showing on the right since button is on the left */}
-        <div className="absolute left-full ml-3 top-1/2 transform -translate-y-1/2 bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-300 whitespace-nowrap">
-          Clear All Data (Start Fresh)
-          <div className="absolute right-full top-1/2 transform -translate-y-1/2 w-0 h-0 border-t-4 border-b-4 border-r-4 border-transparent border-r-gray-900"></div>
-        </div>
-
         {/* Subtle floating dots for reset style */}
         <div className="absolute -bottom-1 -left-1 w-2 h-2 bg-red-400 rounded-full animate-ping opacity-75"></div>
+
+        {/* Floating Tooltip text that slides up on hover */}
+        <div className="absolute top-[calc(100%+8px)] left-1/2 transform -translate-x-1/2 translate-y-3 text-[8px] font-bold tracking-tight text-red-600 dark:text-red-400 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md px-1.5 py-1.5 rounded-md shadow-[0_4px_12px_rgba(239,68,68,0.2)] border border-red-200 dark:border-red-900/50 text-center leading-[1.2] w-[86px] pointer-events-none transition-all duration-300 ease-out opacity-0 group-hover:opacity-100 group-hover:translate-y-0">
+          Clear Data &<br/>Re-Upload once again
+        </div>
       </div>
     </div>
   );

@@ -72,7 +72,7 @@ interface APITestResult {
 const ondcEndpoints: APIEndpoint[] = [
   {
     id: 'search',
-    name: 'Search (POST)',
+    name: 'Search',
     method: 'POST',
     url: '/search',
     description: 'Search for products and services',
@@ -111,7 +111,7 @@ const ondcEndpoints: APIEndpoint[] = [
   },
   {
     id: 'select',
-    name: 'Select (POST)',
+    name: 'Select',
     method: 'POST',
     url: '/select',
     description: 'Select items and get quotation',
@@ -151,7 +151,7 @@ const ondcEndpoints: APIEndpoint[] = [
   },
   {
     id: 'init',
-    name: 'Initialize Order (POST)',
+    name: 'Initialize',
     method: 'POST',
     url: '/init',
     description: 'Initialize order with customer details',
@@ -224,7 +224,7 @@ const ondcEndpoints: APIEndpoint[] = [
   },
   {
     id: 'confirm',
-    name: 'Confirm Order (POST)',
+    name: 'Confirm',
     method: 'POST',
     url: '/confirm',
     description: 'Confirm the order placement',
@@ -233,7 +233,7 @@ const ondcEndpoints: APIEndpoint[] = [
   },
   {
     id: 'track',
-    name: 'Track Order (POST)',
+    name: 'Track',
     method: 'POST',
     url: '/track',
     description: 'Track order status and location',
@@ -242,7 +242,7 @@ const ondcEndpoints: APIEndpoint[] = [
   },
   {
     id: 'cancel',
-    name: 'Cancel Order (POST)',
+    name: 'Cancel',
     method: 'POST',
     url: '/cancel',
     description: 'Cancel an existing order',
@@ -962,7 +962,7 @@ export default function APITesting() {
       </div>
 
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">API Testing (Local BPP)</h1>
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">API Testing</h1>
         <p className="text-gray-600 dark:text-gray-400 mt-2">
           Test ONDC APIs with your real products and view detailed request/response logs.
         </p>
@@ -1538,8 +1538,8 @@ export default function APITesting() {
                           <Copy className="h-3 w-3" />
                         </Button>
                       </div>
-                      <div className="bg-white dark:bg-gray-900 rounded p-2 max-h-32 overflow-auto">
-                        <pre className="text-xs font-mono text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
+                      <div className="bg-gray-100 dark:bg-slate-950 rounded p-3 max-h-32 overflow-auto border border-gray-200 dark:border-slate-800">
+                        <pre className="text-xs font-mono text-gray-800 dark:text-gray-300 whitespace-pre-wrap">
                           {JSON.stringify(log.payload, null, 2)}
                         </pre>
                       </div>
@@ -1648,8 +1648,8 @@ export default function APITesting() {
                         <span className="font-medium text-sm">{log.action}</span>
                         <span className="text-xs text-gray-500">{log.timestamp}</span>
                       </div>
-                      <div className="bg-white dark:bg-gray-900 rounded p-2 max-h-32 overflow-auto">
-                        <pre className="text-xs font-mono text-gray-800 dark:text-gray-200">
+                      <div className="bg-gray-100 dark:bg-slate-950 rounded p-3 max-h-32 overflow-auto border border-gray-200 dark:border-slate-800">
+                        <pre className="text-xs font-mono text-gray-800 dark:text-gray-300">
                           {JSON.stringify(log.payload, null, 2)}
                         </pre>
                       </div>

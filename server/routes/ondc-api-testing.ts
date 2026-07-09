@@ -357,58 +357,75 @@ export const testONDCEndpoint: RequestHandler = async (req, res) => {
     let success = false;
 
     try {
-      // For local environment, call the actual BPP endpoints
-      if (environment === 'local') {
-        const localUrl = `/api/bpp${endpoint.url}`;
-        console.log(`Testing LOCAL BPP endpoint: ${localUrl}`);
+      // ALWAYS call the local BPP endpoints so database state (like Orders) updates correctly
+      const localUrl = `/api/bpp${endpoint.url}`;
+      console.log(`Testing BPP endpoint: ${localUrl} for environment: ${environment}`);
 
-        const response = await fetch(`http://localhost:8080${localUrl}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-User-Id': userId
-          },
-          body: JSON.stringify(payload)
-        });
+      const response = await fetch(`http://localhost:8080${localUrl}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-Id': userId
+        },
+        body: JSON.stringify(payload)
+      });
 
-        responseTime = Date.now() - startTime;
-        const responseJson = await response.json();
-        responseData = responseJson;
-        statusCode = response.status;
-        success = response.ok && responseJson?.message?.ack?.status === 'ACK';
+      responseTime = Date.now() - startTime;
+      const responseJson = await response.json();
+      responseData = responseJson;
+      statusCode = response.status;
+      success = response.ok && responseJson?.message?.ack?.status === 'ACK';
 
-        if (!success && responseJson?.message?.ack?.status === 'NACK') {
-          errorMessage = responseJson?.message?.error?.message || 'NACK response received';
-        }
-      } else {
-        // For other environments, simulate API call
+      if (!success && responseJson?.message?.ack?.status === 'NACK') {
+        errorMessage = responseJson?.message?.error?.message || 'NACK response received';
+      }
+
+      // For Sandbox and Production environments, simulate external network behavior
+      if (environment !== 'local') {
+        // Add artificial gateway latency
         await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 1200));
         responseTime = Date.now() - startTime;
         
-        // Simulate success/failure based on endpoint
-        success = Math.random() > 0.2; // 80% success rate
-        
         if (success) {
-          responseData = {
-            message: {
-              ack: {
-                status: 'ACK'
+          // Simulate an async callback log since the actual callback is sent to a fake external bap_uri
+          setTimeout(async () => {
+            try {
+              if (pool) {
+                const callbackEndpoint = `/on_${endpointId}`;
+                const callbackPayload = {
+                  context: {
+                    ...(payload.context || {}),
+                    action: `on_${endpointId}`,
+                    bap_id: payload.context?.bpp_id || 'seller-app.ondc.org',
+                    bap_uri: payload.context?.bpp_uri || 'https://seller-app.ondc.org/protocol/v1',
+                    bpp_id: payload.context?.bap_id || 'buyer-app.ondc.org',
+                    bpp_uri: payload.context?.bap_uri || 'https://buyer-app.ondc.org/protocol/v1',
+                    timestamp: new Date().toISOString()
+                  },
+                  message: {
+                    simulated: true,
+                    status: 'This is a simulated callback response from the ' + environment + ' environment.'
+                  }
+                };
+                
+                await pool.query(
+                  `INSERT INTO callback_logs (
+                    id, user_id, endpoint, payload, status, timestamp
+                  ) VALUES ($1, $2, $3, $4, $5, $6)`,
+                  [
+                    uuidv4(),
+                    userId,
+                    callbackEndpoint,
+                    JSON.stringify(callbackPayload),
+                    'success',
+                    new Date().toISOString()
+                  ]
+                );
               }
+            } catch (err) {
+              console.error('Failed to simulate callback:', err);
             }
-          };
-        } else {
-          statusCode = 400;
-          responseData = {
-            message: {
-              ack: {
-                status: 'NACK'
-              },
-              error: {
-                message: 'Simulated API error'
-              }
-            }
-          };
-          errorMessage = 'Simulated API error';
+          }, 2000 + Math.random() * 2000); // Random delay between 2-4 seconds
         }
       }
 

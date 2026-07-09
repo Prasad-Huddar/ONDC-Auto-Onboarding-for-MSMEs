@@ -72,7 +72,7 @@ const Index = memo(function Index() {
                             initial={{ opacity: 0, y: 20, scale: 0.95 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             transition={{ duration: 0.7, ease: "easeOut" }}
-                            className="font-bold tracking-tight text-4xl md:text-5xl lg:text-6xl leading-[1.1] text-white drop-shadow-2xl bg-clip-text text-transparent bg-gradient-to-r from-white to-yellow-200"
+                            className="font-bold tracking-tight text-2xl md:text-3xl lg:text-4xl leading-[1.1] text-white drop-shadow-2xl bg-clip-text text-transparent bg-gradient-to-r from-white to-yellow-200"
                             dangerouslySetInnerHTML={{ __html: t('hero.title') }}
                         />
 

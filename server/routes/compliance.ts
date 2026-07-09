@@ -34,6 +34,43 @@ interface ComplianceSection {
 }
 
 /**
+ * Get latest compliance check
+ * GET /api/compliance/latest
+ */
+export const getLatestCompliance: RequestHandler = async (req, res) => {
+  try {
+    const userId = (req.headers['x-user-id'] as string) || "anonymous";
+    const pool = getPool();
+    if (!pool) {
+      return res.status(503).json({ error: "Database not available" });
+    }
+
+    const result = await pool.query(
+      `SELECT * FROM compliance_checks WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.json(null);
+    }
+
+    // Map database snake_case to camelCase
+    const row = result.rows[0];
+    res.json({
+      id: row.id,
+      overallScore: row.overall_score,
+      status: row.status,
+      checksPerformed: row.checks_performed,
+      results: typeof row.results === 'string' ? JSON.parse(row.results) : row.results,
+      timestamp: row.created_at,
+    });
+  } catch (error: any) {
+    console.error('Error fetching latest compliance:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
  * Run full compliance check
  * GET /api/compliance/run
  */
@@ -155,11 +192,21 @@ export const runComplianceCheck: RequestHandler = async (req, res) => {
                 issue.status,
                 issue.solution,
                 issue.autoFixable,
-                issue.references
+                JSON.stringify(issue.references)
               ]
             );
           }
         }
+        
+        // Populate the legacy compliance_checks table used by BPP Config
+        try {
+          const { ondcComplianceService } = await import('../services/ondcComplianceService.js');
+          await ondcComplianceService.performComplianceCheck(userId);
+          console.log('Compliance Check: Legacy compliance_checks table updated.');
+        } catch (legacyErr) {
+          console.warn('Compliance Check: Could not update legacy compliance_checks table:', legacyErr);
+        }
+        
       } catch (dbError) {
         console.warn('Failed to save compliance report to database:', dbError);
       }

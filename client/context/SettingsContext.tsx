@@ -35,6 +35,7 @@ interface SettingsContextType {
   resetSettings: () => void;
   exportSettings: () => void;
   importSettings: (settings: Partial<AppSettings>) => void;
+  syncSettingsToDb: () => Promise<void>;
 }
 
 const defaultSettings: AppSettings = {
@@ -79,7 +80,7 @@ export const useSettings = () => {
 export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
 
-  // Load settings from localStorage on mount
+  // Load settings from localStorage on mount, then try fetching from DB
   useEffect(() => {
     const saved = localStorage.getItem('ondc_app_settings');
     if (saved) {
@@ -87,9 +88,31 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }
         const parsed = JSON.parse(saved);
         setSettings({ ...defaultSettings, ...parsed });
       } catch (error) {
-        console.error('Failed to load settings:', error);
+        console.error('Failed to load settings from local storage:', error);
       }
     }
+
+    // Fetch from backend
+    const fetchDbSettings = async () => {
+      try {
+        const res = await fetch('/api/settings', {
+          headers: { 'x-user-id': 'anonymous' } // or proper user id if available
+        });
+        if (res.ok) {
+          const dbSettings = await res.json();
+          if (Object.keys(dbSettings).length > 0) {
+            setSettings(prev => {
+              const updated = { ...prev, ...dbSettings };
+              localStorage.setItem('ondc_app_settings', JSON.stringify(updated));
+              return updated;
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch settings from DB:', err);
+      }
+    };
+    fetchDbSettings();
   }, []);
 
   // Save settings to localStorage whenever they change
@@ -192,13 +215,29 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }
     setSettings(prev => ({ ...prev, ...newSettings }));
   };
 
+  const syncSettingsToDb = async () => {
+    try {
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': 'anonymous' 
+        },
+        body: JSON.stringify(settings)
+      });
+    } catch (err) {
+      console.error('Failed to sync settings to DB:', err);
+    }
+  };
+
   return (
     <SettingsContext.Provider value={{
       settings,
       updateSetting,
       resetSettings,
       exportSettings,
-      importSettings
+      importSettings,
+      syncSettingsToDb
     }}>
       {children}
     </SettingsContext.Provider>

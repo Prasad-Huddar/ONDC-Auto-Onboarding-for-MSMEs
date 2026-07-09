@@ -21,6 +21,7 @@ import QuickActionsSidebar from "../QuickActionsSidebar";
 import OndcLogo from "../OndcLogo";
 import ResetDataButton from "../ResetDataButton";
 import ScrollToTopButton from "../ScrollToTopButton";
+import { OnboardingInstructions } from "../OnboardingInstructions";
 
 function NavLink({ to, children }: { to: string; children: React.ReactNode }) {
   const location = useLocation();
@@ -508,7 +509,7 @@ export default function AppLayout() {
         <Outlet />
         <ResetDataButton />
       </main>
-      <footer className="relative mt-16 border-t backdrop-blur-md bg-white/70 dark:bg-gray-900/70">
+      <footer className="relative border-t backdrop-blur-md bg-white/70 dark:bg-gray-900/70">
         <div className="absolute inset-0 bg-purple-50/80 dark:bg-purple-900/20"></div>
         <div className="relative container mx-auto py-8">
           {/* Main Footer Content */}
@@ -626,6 +627,8 @@ export default function AppLayout() {
           <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-purple-400 rounded-full animate-ping opacity-75"></div>
         </div>
       </SignedIn>
+      
+      <OnboardingInstructions />
 
       <QuickActionsSidebar
         isOpen={isQuickActionsOpen}
