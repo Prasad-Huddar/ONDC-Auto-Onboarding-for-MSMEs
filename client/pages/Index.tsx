@@ -64,7 +64,7 @@ const Index = memo(function Index() {
             {/* Hero with Video Background */}
             <VideoBackground src="/videos/183108-870151713.mp4" className="min-h-[80vh] flex items-center">
                 <div className="container mx-auto grid lg:grid-cols-3 gap-4 py-16 items-center">
-                    <div className="lg:col-span-2">
+                    <div className="lg:col-span-2 transform -translate-y-8 lg:-translate-y-12">
                         <div className="inline-flex items-center gap-2 rounded-full bg-purple-100 dark:bg-purple-900/30 px-3 py-0 text-sm text-purple-700 dark:text-purple-300 mb-4">
                             <span>{t('hero.badge')}</span>
                         </div>
@@ -80,18 +80,33 @@ const Index = memo(function Index() {
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.7, delay: 0.4, ease: "easeOut" }}
-                            className="flex flex-wrap gap-4 mt-8"
+                            className="flex flex-col items-start gap-3 mt-3"
                         >
                             <a
                                 href="#features"
-                                className="text-lg font-semibold text-white hover:text-gray-200 transition-colors"
+                                className="text-sm font-medium text-gray-400 hover:text-gray-200 transition-colors flex items-center gap-2"
                             >
                                 {t('hero.learnMore')}
                             </a>
-
+                            
+                            <Button 
+                                onClick={handleStartOnboarding}
+                                className="group relative overflow-hidden bg-purple-900/40 hover:bg-purple-800/60 text-white rounded-full px-6 py-2 text-sm font-medium border border-purple-500/50 shadow-[0_0_15px_rgba(147,51,234,0.4)] hover:shadow-[0_0_30px_rgba(147,51,234,0.7)] backdrop-blur-md transition-all duration-300"
+                            >
+                                <span className="flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+                                    Start Onboarding
+                                    <svg className="w-4 h-4 text-white group-hover:-translate-y-1 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path>
+                                        <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path>
+                                        <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path>
+                                        <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path>
+                                    </svg>
+                                </span>
+                            </Button>
                         </motion.div>
                     </div>
-                    <div className="lg:pl-4 flex items-left justify-left">
+                    <div className="lg:pl-4 flex justify-start transform translate-x-12 translate-y-12 lg:translate-x-24 lg:translate-y-16">
                         <div className="mb-0 w-full max-w-sm">
                             {/* @ts-ignore */}
                             <lottie-player
@@ -269,7 +284,11 @@ const Index = memo(function Index() {
                 </div>
             </section>
 
-
+            <QuickActionsSidebar 
+                isOpen={isQuickActionsOpen} 
+                onClose={() => setIsQuickActionsOpen(false)} 
+                onActionSelect={handleQuickActionSelect} 
+            />
         </div >
     );
 });

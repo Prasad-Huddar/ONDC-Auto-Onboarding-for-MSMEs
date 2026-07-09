@@ -962,7 +962,7 @@ export default function ProductCatalog() {
           <Card className="h-full border-dashed border-2 border-purple-200 dark:border-purple-800 bg-purple-50/30 dark:bg-purple-900/10">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-purple-700 dark:text-purple-300">
-                <Sparkles className="h-5 w-5" />
+                <Upload className="h-5 w-5" />
                 Upload Product Image
               </CardTitle>
               <CardDescription>

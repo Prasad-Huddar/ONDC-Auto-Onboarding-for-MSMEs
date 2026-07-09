@@ -8,11 +8,20 @@ import { motion } from "framer-motion";
 import OndcLogo from '../components/OndcLogo';
 import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
+import QuickActionsSidebar from "../components/QuickActionsSidebar";
+import { useState, useCallback } from "react";
 
 export default function About() {
   const { t } = useLanguage();
   const { isSignedIn } = useAuth();
   const navigate = useNavigate();
+
+  const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
+
+  const handleQuickActionSelect = useCallback((actionId: string) => {
+      setIsQuickActionsOpen(false);
+      navigate(`/${actionId}`);
+  }, [navigate]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50/90 via-white/95 to-violet-50/90 dark:from-purple-900/30 dark:via-gray-900/90 dark:to-violet-900/30">
@@ -22,7 +31,7 @@ export default function About() {
       <div className="fixed inset-0 bg-[radial-gradient(circle_at_40%_80%,rgba(139,92,246,0.08),transparent_50%)] dark:bg-[radial-gradient(circle_at_40%_80%,rgba(139,92,246,0.03),transparent_50%)] -z-10"></div>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden pt-16 pb-20">
+      <section className="relative overflow-hidden pt-16 pb-8">
         <div className="absolute inset-0 bg-gradient-to-r from-purple-100/40 via-transparent to-violet-100/40 dark:from-purple-900/20 dark:via-transparent dark:to-violet-900/20"></div>
         <div className="relative container mx-auto px-4 lg:px-8">
           <div className="text-center max-w-4xl mx-auto">
@@ -75,7 +84,7 @@ export default function About() {
       </section>
 
       {/* What is ONDC Section */}
-      <section className="py-16 relative overflow-hidden">
+      <section className="pt-8 pb-16 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-purple-50/30 to-transparent dark:via-purple-900/10"></div>
         <div className="relative container mx-auto px-4 lg:px-8">
           <motion.div
@@ -391,72 +400,7 @@ export default function About() {
         </div>
       </section>
 
-      {/* Statistics Section */}
-      <section className="py-16 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-purple-600 via-violet-600 to-purple-800"></div>
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_25%,rgba(255,255,255,0.1),transparent_50%)]"></div>
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%_75%,rgba(255,255,255,0.05),transparent_50%)]"></div>
-        </div>
-        <div className="relative container mx-auto px-4 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            viewport={{ once: true }}
-            className="text-center mb-12"
-          >
-            <h2 className="text-3xl md:text-4xl font-bold mb-6 text-white">
-              {t('about.impactTitle')}
-            </h2>
-            <p className="text-lg md:text-xl text-purple-100 max-w-2xl mx-auto leading-relaxed">
-              {t('about.impactDesc')}
-            </p>
-          </motion.div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
-            {[
-              { number: t('about.stat.sellersCount'), label: t('about.stat.sellersLabel'), icon: Users, color: "from-green-400 to-emerald-400", delay: 0 },
-              { number: t('about.stat.buyersCount'), label: t('about.stat.buyersLabel'), icon: Heart, color: "from-blue-400 to-cyan-400", delay: 0.1 },
-              { number: t('about.stat.appsCount'), label: t('about.stat.appsLabel'), icon: Shield, color: "from-purple-400 to-violet-400", delay: 0.2 },
-              { number: t('about.stat.valueCount'), label: t('about.stat.valueLabel'), icon: TrendingUp, color: "from-orange-400 to-red-400", delay: 0.3 }
-            ].map((stat, index) => (
-              <motion.div
-                key={index}
-                initial={{ opacity: 0, scale: 0.8, y: 20 }}
-                whileInView={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: stat.delay }}
-                viewport={{ once: true }}
-                whileHover={{ scale: 1.05, y: -3 }}
-                className="group text-center"
-              >
-                <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all duration-500 shadow-xl hover:shadow-2xl">
-                  <motion.div
-                    whileHover={{ scale: 1.1, rotate: 5 }}
-                    className={`w-12 h-12 mx-auto mb-4 rounded-xl bg-gradient-to-r ${stat.color} flex items-center justify-center shadow-lg`}
-                  >
-                    <stat.icon className="h-6 w-6 text-white" />
-                  </motion.div>
-
-                  <motion.div
-                    initial={{ scale: 0 }}
-                    whileInView={{ scale: 1 }}
-                    transition={{ duration: 0.5, delay: stat.delay + 0.2, type: "spring", bounce: 0.4 }}
-                    viewport={{ once: true }}
-                    className={`text-3xl md:text-4xl font-bold mb-3 bg-gradient-to-r ${stat.color} bg-clip-text text-transparent`}
-                  >
-                    {stat.number}
-                  </motion.div>
-
-                  <div className="text-purple-100 text-base font-medium group-hover:text-white transition-colors duration-300">
-                    {stat.label}
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* Call to Action */}
       <section className="py-16 relative overflow-hidden">
@@ -478,9 +422,7 @@ export default function About() {
               className="mb-6"
             >
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-purple-100 to-violet-100 dark:from-purple-900/50 dark:to-violet-900/50 border border-purple-200/50 dark:border-purple-700/50 backdrop-blur-sm">
-                <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400 animate-pulse" />
                 <span className="text-purple-700 dark:text-purple-300 font-medium text-sm">{t('about.ctaTitle')}</span>
-                <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400 animate-pulse" />
               </div>
             </motion.div>
 
@@ -520,7 +462,7 @@ export default function About() {
                 <Button
                   onClick={() => {
                     if (isSignedIn) {
-                      navigate("/guided-setup");
+                      setIsQuickActionsOpen(true);
                     } else {
                       toast.error(t('auth.restrictedAccess'), {
                         description: t('auth.restrictedAccessDesc'),
@@ -575,6 +517,12 @@ export default function About() {
           </motion.div>
         </div>
       </section>
+
+      <QuickActionsSidebar 
+          isOpen={isQuickActionsOpen} 
+          onClose={() => setIsQuickActionsOpen(false)} 
+          onActionSelect={handleQuickActionSelect} 
+      />
     </div>
   );
 }

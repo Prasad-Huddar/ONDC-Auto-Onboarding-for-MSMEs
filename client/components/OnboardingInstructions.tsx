@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Info, X, Check, BookOpen, AlertCircle, Globe } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from './ui/card';
+import OndcLogo from './OndcLogo';
 
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -66,9 +67,9 @@ export function OnboardingInstructions() {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-300">
           <Card className="max-w-2xl w-full bg-card text-card-foreground shadow-2xl border-indigo-500/20 border-2 max-h-[90vh] flex flex-col">
             <CardHeader className="border-b border-border/50 pb-4 relative shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="bg-indigo-100 dark:bg-indigo-900/50 p-2 rounded-full">
-                  <AlertCircle className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
+              <div className="flex items-center gap-4">
+                <div className="shrink-0 flex items-center">
+                  <OndcLogo className="h-8 w-auto object-contain" />
                 </div>
                 <div>
                   <CardTitle className="text-lg md:text-xl font-bold text-foreground flex items-center gap-2">
@@ -103,7 +104,7 @@ export function OnboardingInstructions() {
             
             <CardContent className="pt-6 overflow-y-auto space-y-6 flex-1 text-sm md:text-base">
               <div className="space-y-4 pb-4">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((step) => (
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((step) => (
                   <div key={step} className="flex gap-4">
                     <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">{step}</div>
                     <div>

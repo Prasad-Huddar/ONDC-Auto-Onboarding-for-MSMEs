@@ -522,7 +522,7 @@ export default function GuidedSetup() {
             animate={{ opacity: 1, y: 0 }}
             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-100 dark:bg-blue-900/30 rounded-full mb-4"
           >
-            <Sparkles className="h-4 w-4 text-blue-600" />
+            <Zap className="h-4 w-4 text-blue-600" />
             <span className="text-sm font-medium text-blue-700 dark:text-blue-300">ONDC Auto-Onboarder</span>
           </motion.div>
 

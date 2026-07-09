@@ -54,7 +54,7 @@ export default function ResetDataButton({ className = '' }: ResetDataButtonProps
   if (!user) return null;
 
   return (
-    <div className={`fixed top-[calc(50%+48px)] left-4 z-50 group ${className}`}>
+    <div className={`fixed bottom-10 left-4 z-50 group ${className}`}>
       {/* Floating Button Container with subtle pulse animation */}
       <div className="relative">
         {/* Pulsing background effect */}

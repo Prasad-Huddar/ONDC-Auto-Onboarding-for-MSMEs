@@ -7,7 +7,7 @@ import { useSettings } from "../../context/SettingsContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { Languages } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Sun, Moon, User, Settings, BarChart3, ChevronDown, Bell, Menu, X, Inbox, Mail, FileText, Package, Shield, Zap, Timer, PlayCircle, Home, Info, LayoutDashboard, Compass, UserPlus, LogIn, RefreshCw, ShoppingCart } from "lucide-react";
+import { Sun, Moon, User, Settings, BarChart3, ChevronDown, Bell, Menu, X, Inbox, Mail, FileText, Package, Shield, Zap, Timer, PlayCircle, Home, Info, LayoutDashboard, Compass, UserPlus, LogIn, RefreshCw, ShoppingCart, Github, Linkedin } from "lucide-react";
 import { UserButton, SignedIn, SignedOut } from "@clerk/clerk-react";
 import { toast } from 'sonner';
 import {
@@ -120,7 +120,7 @@ export default function AppLayout() {
         <div className="absolute inset-0 bg-white/10 dark:bg-gray-800/10 backdrop-blur-2xl"></div>
         <div className="relative container mx-auto flex h-16 items-center justify-between">
           <Link to="/" className="flex items-center gap-3 transition-transform hover:scale-105">
-            <OndcLogo className="h-8 w-auto object-contain" />
+            <OndcLogo className="h-12 w-auto object-contain" />
           </Link>
 
           {/* Mobile Menu Button */}
@@ -538,9 +538,9 @@ export default function AppLayout() {
                         <span>📞</span>
                         <span>+1 (234) 567-890</span>
                       </a>
-                      <a href="mailto:support@ondc.com" className="flex items-center gap-2 hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
+                      <a href="mailto:ondcsupport@gmail.com" className="flex items-center gap-2 hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
                         <span>✉️</span>
-                        <span>support@ondc.com</span>
+                        <span>ondcsupport@gmail.com</span>
                       </a>
                     </div>
                   </div>
@@ -584,11 +584,16 @@ export default function AppLayout() {
                 <span>{t('footer.copyright')}</span>
               </div>
 
-              {/* Right Side - Designed By */}
               <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
                 <span>{t('footer.designedBy')}</span>
-                <span className="font-semibold text-purple-600 dark:text-purple-400">
+                <span className="font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-2">
                   Prasad Huddar
+                  <a href="https://github.com/prasad-huddar" target="_blank" rel="noopener noreferrer" className="hover:text-gray-900 dark:hover:text-white transition-colors" title="GitHub">
+                    <Github className="w-4 h-4" />
+                  </a>
+                  <a href="https://www.linkedin.com/in/prasad-huddar18/" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors" title="LinkedIn">
+                    <Linkedin className="w-4 h-4" />
+                  </a>
                 </span>
               </div>
             </div>
@@ -598,7 +603,7 @@ export default function AppLayout() {
 
       {/* Floating Start Onboarding Button - Compact & Centered */}
       <SignedIn>
-        <div className="fixed top-1/2 left-4 transform -translate-y-1/2 z-[100] group">
+        <div className="fixed bottom-24 left-4 z-[100] group">
           {/* Rotating border animation */}
           <div className="absolute inset-0 rounded-xl border-2 border-purple-400/40 animate-spin" style={{ animationDuration: '4s' }}></div>
 

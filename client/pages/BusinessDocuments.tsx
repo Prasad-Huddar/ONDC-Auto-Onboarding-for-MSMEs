@@ -786,7 +786,7 @@ export default function BusinessDocuments() {
                       </div>
                       <div className="w-1 h-1 bg-gray-400 rounded-full"></div>
                       <div className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4" />
+                        <Zap className="h-4 w-4" />
                         <span>AI-Powered</span>
                       </div>
                     </div>
