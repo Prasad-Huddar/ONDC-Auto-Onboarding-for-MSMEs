@@ -54,65 +54,83 @@ PRODUCT_TYPES = {
     "Electronics & Appliances": [
         "smartphone", "mobile phone", "android phone", "iphone", "laptop computer",
         "gaming laptop", "tablet", "ipad", "desktop computer", "computer monitor",
-        "television", "led tv", "smart tv", " headphones", "earphones", "earbuds",
+        "television", "led tv", "smart tv", "headphones", "earphones", "earbuds",
         "bluetooth speaker", "soundbar", "digital camera", "dslr camera",
         "refrigerator", "washing machine", "microwave oven", "air conditioner",
         "vacuum cleaner", "smart watch", "fitness band", "computer keyboard",
         "computer mouse", "phone charger", "power bank", "gaming console",
         "wifi router", "printer", "hard disk drive", "smart light bulb",
+        "iron", "clothes iron", "steam iron", "pendrive", "usb flash drive", "usb drive",
+        "solid state drive", "memory card", "blender", "mixer grinder", "juicer",
+        "ceiling fan", "table fan", "hair dryer", "beard trimmer", "electric shaver",
+        "water purifier", "electric kettle", "toaster", "induction cooktop"
     ],
     "Fashion & Lifestyle": [
         "t-shirt", "shirt", "polo shirt", "dress", "gown", "jeans", "trousers",
         "shorts", "saree", "lehenga", "kurta", "jacket", "hoodie", "sweater",
-        "sneakers", "shoes", "sandals", "boots", "handbag", "backpack", "wallet",
-        "wristwatch", "sunglasses", "jewelry", "necklace", "earrings", "umbrella",
-        "tie", "belt", "sock",
+        "sneakers", "formal shoes", "sports shoes", "sandals", "boots", "flip flops",
+        "handbag", "backpack", "wallet", "purse", "luggage bag",
+        "wristwatch", "sunglasses", "jewelry", "necklace", "earrings", "ring", "bracelet",
+        "umbrella", "tie", "belt", "socks", "cap", "hat", "scarf", "gloves",
+        "kurti", "leggings", "track pants", "gym wear"
     ],
     "Food & Beverages": [
         "ice cream", "chocolate bar", "packet of chips", "biscuits", "cookies",
-        "soft drink bottle", "fruit juice", "energy drink", "coffee packet",
-        "tea packet", "instant noodles", "rice bag", "flour packet", "sugar packet",
+        "soft drink bottle", "fruit juice", "energy drink", "coffee packet", "coffee beans",
+        "tea packet", "tea bags", "instant noodles", "rice bag", "flour packet", "sugar packet",
         "salt packet", "fresh apple", "banana", "orange", "mango", "fresh vegetables",
-        "potato", "onion", "tomato", "milk packet", "yogurt", "cheese", "cake",
-        "pastry", "pizza", "sandwich", "bottle of water", "honey jar",
+        "potato", "onion", "tomato", "milk packet", "milk bottle", "yogurt", "cheese", "butter",
+        "cake", "pastry", "pizza", "sandwich", "burger", "cheeseburger", "bottle of water",
+        "honey jar", "jam jar", "peanut butter", "ketchup bottle", "spices packet", "masala packet",
+        "biryani", "dosa", "idli", "samosa", "french fries", "fried rice", "salad"
     ],
     "Health & Personal Care": [
-        "soap bar", "shampoo bottle", "body wash", "skin cream", "face cream",
-        "makeup kit", "lipstick", "perfume", "toothpaste", "toothbrush",
-        "sanitary pad", "medicine strip", "vitamin bottle", "sunscreen",
-        "deodorant", "hair oil", "shaving cream",
+        "soap bar", "shampoo bottle", "body wash", "skin cream", "face cream", "moisturizer",
+        "makeup kit", "lipstick", "nail polish", "perfume", "deodorant", "body spray",
+        "toothpaste", "toothbrush", "mouthwash",
+        "sanitary pad", "medicine strip", "vitamin bottle", "protein powder", "whey protein",
+        "sunscreen", "hair oil", "shaving cream", "razor", "face wash", "hand sanitizer",
+        "talcum powder", "face powder", "baby powder", "ponds powder", "compact powder",
+        "body lotion", "hair gel", "hair serum", "bandages", "first aid kit"
     ],
     "Home & Garden": [
         "sofa", "chair", "dining table", "bed", "wardrobe", "bookshelf", "lamp",
-        "pendant light", "curtain", "carpet", "cookware set", "frying pan",
-        "water bottle", "mug", "plate", "cutlery set", "garden tool", "plant pot",
-        "bedsheet", "pillow",
+        "pendant light", "curtain", "carpet", "rug", "cookware set", "frying pan", "pressure cooker",
+        "water bottle", "mug", "plate", "bowl", "cutlery set", "garden tool", "plant pot",
+        "bedsheet", "pillow", "blanket", "towel",
+        "ironing board", "bucket", "mop", "broom", "dustbin", "laundry basket",
+        "detergent powder", "liquid detergent", "dish soap", "glass cleaner", "floor cleaner"
     ],
     "Sports & Fitness": [
         "cricket bat", "cricket ball", "football", "basketball", "tennis racket",
         "badminton racket", "shuttlecock", "yoga mat", "dumbbell", "kettlebell",
-        "treadmill", "cycling helmet", "sports shoes", "skateboard", "boxing gloves",
-        "swimming goggles",
+        "treadmill", "exercise bike", "cycling helmet", "sports shoes", "skateboard", "boxing gloves",
+        "swimming goggles", "skipping rope", "resistance band", "gym bag"
     ],
     "Books & Media": [
         "novel book", "textbook", "notebook", "comic book", "magazine", "diary",
-        "pen", "pencil", "marker",
+        "pen", "pencil", "marker", "highlighter", "eraser", "ruler", "geometry box"
     ],
     "Toys & Games": [
         "toy car", "doll", "teddy bear", "board game", "puzzle", "video game",
-        "building blocks", "rubik cube",
+        "building blocks", "lego set", "rubik cube",
+        "carrom board", "carrom coins", "carrom striker", "ludo", "chess board", "playing cards",
+        "action figure", "barbie doll", "stuffed toy", "remote control car", "drone", "water gun"
     ],
     "Automotive": [
         "car", "motorcycle", "bicycle", "car tire", "motorcycle helmet",
-        "car battery", "engine oil", "car polish", "bike light",
+        "car battery", "engine oil", "car polish", "bike light", "car air freshener",
+        "wiper blades", "car floor mats", "motorcycle gloves"
     ],
     "Pet Supplies": [
-        "pet food bag", "dog food", "cat food", "dog toy", "cat toy",
-        "pet collar", "pet leash",
+        "pet food bag", "dog food", "cat food", "fish food", "bird seed",
+        "dog toy", "cat toy", "pet collar", "pet leash", "pet bed", "pet brush",
+        "horse"
     ],
     "Office & Business": [
         "office printer", "scanner", "calculator", "stapler", "file folder",
-        "whiteboard", "marker pen",
+        "whiteboard", "marker pen", "printer paper", "a4 paper bundle", "sticky notes",
+        "paper clips", "push pins", "office chair", "office desk", "scissors", "glue stick", "cello tape"
     ],
 }
 

@@ -666,9 +666,25 @@ export const generateProducts: RequestHandler = async (req, res) => {
         let visionAISuccess = false;
         let visionTaxonomyCode = '';
         try {
-          console.log(`   🔍 Analyzing with Enhanced Vision AI (YOLOv8 + CLIP + ViT)...`);
-          const { analyzeProductWithVision } = await import('../services/enhancedAIService.js');
-          visionResult = await analyzeProductWithVision(image.buffer, hasUserDescription ? descLine : "");
+          console.log(`   🔍 Analyzing with Enhanced Vision AI & OCR...`);
+          const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
+          const [vRes, ocrRes] = await Promise.all([
+            analyzeProductWithVision(image.buffer, hasUserDescription ? descLine : ""),
+            processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
+          ]);
+          visionResult = vRes;
+          
+          if (ocrRes && ocrRes.success && ocrRes.rawText) {
+            const firstLine = ocrRes.rawText.split('\n')[0]?.trim() || '';
+            const words = firstLine.split(/\s+/).filter(w => w.length >= 3 && /^[A-Za-z]+$/.test(w));
+            if (words.length > 0 && visionResult.productName) {
+              const brand = words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase();
+              if (!visionResult.productName.toLowerCase().includes(brand.toLowerCase())) {
+                visionResult.productName = `${brand} ${visionResult.productName}`;
+                console.log(`   📝 OCR extracted brand: ${brand}`);
+              }
+            }
+          }
           visionAISuccess = !!visionResult.success;
         } catch (pyError) {
           console.log(`   ⚠️  Enhanced AI unavailable: ${(pyError as any).message}`);
@@ -1011,13 +1027,24 @@ export const analyzeBatchImages: RequestHandler = async (req, res) => {
         let detectedName = "";
         
         try {
-          const { analyzeProductWithVision } = await import('../services/enhancedAIService.js');
-          const visionResult = await analyzeProductWithVision(image.buffer, "");
+          const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
+          const [visionResult, ocrResult] = await Promise.all([
+             analyzeProductWithVision(image.buffer, ""),
+             processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
+          ]);
+
           if (visionResult && visionResult.success && visionResult.productName) {
-            detectedName = visionResult.productName;
-            if (visionResult.detectedObjects && visionResult.detectedObjects.length > 0) {
-               detectedName += ` (${visionResult.detectedObjects.join(", ")})`;
+            if (ocrResult && ocrResult.success && ocrResult.rawText) {
+              const firstLine = ocrResult.rawText.split('\n')[0]?.trim() || '';
+              const words = firstLine.split(/\s+/).filter(w => w.length >= 3 && /^[A-Za-z]+$/.test(w));
+              if (words.length > 0) {
+                const brand = words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase();
+                if (!visionResult.productName.toLowerCase().includes(brand.toLowerCase())) {
+                  visionResult.productName = `${brand} ${visionResult.productName}`;
+                }
+              }
             }
+            detectedName = visionResult.productName;
           }
         } catch (e) {
           console.warn(`Vision AI failed for image ${i+1}:`, (e as Error).message);
