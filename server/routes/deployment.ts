@@ -84,65 +84,12 @@ export const checkDeploymentStatus: RequestHandler = async (req, res) => {
 export const testConnectivity: RequestHandler = async (req, res) => {
   try {
     const userId = (req.headers['x-user-id'] as string) || "anonymous";
-    const { baseUrl, callbackUrl } = req.body;
+    
+    // Use the deploymentService which will fetch the configured URL from the database
+    // and perform the real connectivity check.
+    const result = await deploymentService.testONDCConnectivity(userId);
 
-    if (!baseUrl) {
-      return res.status(400).json({
-        success: false,
-        message: "No base URL provided",
-        details: { baseUrl, callbackUrl, testedAt: new Date().toISOString() }
-      });
-    }
-
-    // Actually probe the endpoint with a real HTTP request (with timeout)
-    const probe = async (url: string, method: string = "GET", body?: any) => {
-      const startTime = Date.now();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      try {
-        const response = await fetch(url, {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: body ? JSON.stringify(body) : undefined,
-          signal: controller.signal
-        });
-        return {
-          accessible: true,
-          latency: Date.now() - startTime,
-          statusCode: response.status,
-          url
-        };
-      } catch (err: any) {
-        return {
-          accessible: false,
-          latency: Date.now() - startTime,
-          error: err.name === "AbortError" ? "Request timed out" : err.message,
-          url
-        };
-      } finally {
-        clearTimeout(timeout);
-      }
-    };
-
-    const baseResult = await probe(`${baseUrl.replace(/\/$/, "")}/health`);
-    let callbackResult = null;
-    if (callbackUrl) {
-      callbackResult = await probe(`${callbackUrl.replace(/\/$/, "")}/health`, "POST", { test: true });
-    }
-
-    const connectivitySuccess = baseResult.accessible && (!callbackUrl || callbackResult!.accessible);
-
-    res.json({
-      success: connectivitySuccess,
-      message: connectivitySuccess
-        ? "Connectivity test passed"
-        : "Connectivity test failed - endpoint not reachable",
-      details: {
-        baseUrl: baseResult,
-        callbackUrl: callbackResult,
-        testedAt: new Date().toISOString()
-      }
-    });
+    res.json(result);
   } catch (error: any) {
     console.error("Connectivity test error:", error);
     res.status(500).json({

@@ -665,29 +665,36 @@ export const generateProducts: RequestHandler = async (req, res) => {
         let visionResult: any = null;
         let visionAISuccess = false;
         let visionTaxonomyCode = '';
-        try {
-          console.log(`   🔍 Analyzing with Enhanced Vision AI & OCR...`);
-          const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
-          const [vRes, ocrRes] = await Promise.all([
-            analyzeProductWithVision(image.buffer, hasUserDescription ? descLine : ""),
-            processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
-          ]);
-          visionResult = vRes;
-          
-          if (ocrRes && ocrRes.success && ocrRes.rawText) {
-            const firstLine = ocrRes.rawText.split('\n')[0]?.trim() || '';
-            const words = firstLine.split(/\s+/).filter(w => w.length >= 3 && /^[A-Za-z]+$/.test(w));
-            if (words.length > 0 && visionResult.productName) {
-              const brand = words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase();
-              if (!visionResult.productName.toLowerCase().includes(brand.toLowerCase())) {
-                visionResult.productName = `${brand} ${visionResult.productName}`;
-                console.log(`   📝 OCR extracted brand: ${brand}`);
+
+        // If we already have the structured JSON data from the first analysis step, 
+        // skip the heavy vision AI model to avoid massive delays!
+        if (isJsonDescription && hasRealDescription) {
+          console.log(`   ⏭️ Bypassing Vision AI & OCR (Using pre-analyzed structured data)`);
+        } else {
+          try {
+            console.log(`   🔍 Analyzing with Enhanced Vision AI & OCR...`);
+            const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
+            const [vRes, ocrRes] = await Promise.all([
+              analyzeProductWithVision(image.buffer, hasUserDescription ? descLine : ""),
+              processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
+            ]);
+            visionResult = vRes;
+            
+            if (ocrRes && ocrRes.success && ocrRes.rawText) {
+              const firstLine = ocrRes.rawText.split('\n')[0]?.trim() || '';
+              const words = firstLine.split(/\s+/).filter(w => w.length >= 3 && /^[A-Za-z]+$/.test(w));
+              if (words.length > 0 && visionResult.productName) {
+                const brand = words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase();
+                if (!visionResult.productName.toLowerCase().includes(brand.toLowerCase())) {
+                  visionResult.productName = `${brand} ${visionResult.productName}`;
+                  console.log(`   📝 OCR extracted brand: ${brand}`);
+                }
               }
             }
+            visionAISuccess = !!visionResult.success;
+          } catch (pyError) {
+            console.log(`   ⚠️  Enhanced AI unavailable: ${(pyError as any).message}`);
           }
-          visionAISuccess = !!visionResult.success;
-        } catch (pyError) {
-          console.log(`   ⚠️  Enhanced AI unavailable: ${(pyError as any).message}`);
         }
 
         // Apply the accurate vision result to the product fields.

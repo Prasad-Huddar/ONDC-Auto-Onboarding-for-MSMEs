@@ -371,10 +371,12 @@ export default function BPPConfiguration() {
       
       const result = await response.json();
       toast.success('Configuration saved successfully!');
+      return true;
       
     } catch (error: any) {
       console.error('Error saving config:', error);
       toast.error(`Error: ${error.message}`);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -794,14 +796,18 @@ export default function BPPConfiguration() {
         {/* Continue Button */}
         <div className="mt-8 flex justify-end">
           <Button
-            onClick={() => {
+            onClick={async () => {
               if (!(basicInfoComplete && apiUrlsComplete && supportInfoComplete)) {
                 toast.error('Please complete all required configuration sections first');
                 return;
               }
               
-              toast.success('Ready for next steps!');
-              navigate('/api-testing');
+              // Auto-save the configuration before proceeding
+              const saved = await handleSaveConfig();
+              if (saved) {
+                toast.success('Ready for next steps!');
+                navigate('/api-testing');
+              }
             }}
             disabled={!(basicInfoComplete && apiUrlsComplete && supportInfoComplete)}
             className="bg-green-600 hover:bg-green-700 text-white shadow-md px-8 py-3 rounded-xl"

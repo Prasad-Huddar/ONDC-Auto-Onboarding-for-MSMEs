@@ -354,6 +354,7 @@ export default function APITesting() {
           if (data.config && data.config.providerName) {
             setBppConfigData(data.config);
             setBppConfigLoaded(true);
+            setBlockedFromTesting(false);
           } else {
             setBlockedFromTesting(true);
           }
