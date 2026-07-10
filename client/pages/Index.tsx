@@ -4,12 +4,14 @@ import { Progress } from "../components/ui/progress";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import { useState, useMemo, useCallback, memo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import QuickActionsSidebar from "../components/QuickActionsSidebar";
 import ScrollToTopButton from "../components/ScrollToTopButton";
 import { useLanguage } from '../context/LanguageContext';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from "@clerk/clerk-react";
+import OndcLogo from "../components/OndcLogo";
 import VideoBackground from "../components/VideoBackground";
+import bgVideo from "../../public/videos/183108-870151713.mp4";
 
 const Index = memo(function Index() {
     const navigate = useNavigate();
@@ -62,7 +64,7 @@ const Index = memo(function Index() {
     return (
         <div className="scroll-smooth bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800">
             {/* Hero with Video Background */}
-            <VideoBackground src="/videos/183108-870151713.mp4" className="min-h-[80vh] flex items-center">
+            <VideoBackground src={bgVideo} className="min-h-[80vh] flex items-center">
                 <div className="container mx-auto grid lg:grid-cols-3 gap-4 py-16 items-center">
                     <div className="lg:col-span-2 transform -translate-y-8 lg:-translate-y-12">
                         <div className="inline-flex items-center gap-2 rounded-full bg-purple-100 dark:bg-purple-900/30 px-3 py-0 text-sm text-purple-700 dark:text-purple-300 mb-4">
