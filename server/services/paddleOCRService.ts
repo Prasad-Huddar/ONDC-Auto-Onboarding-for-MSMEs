@@ -1,5 +1,6 @@
 import { spawn } from 'child_process';
 import fs from 'fs/promises';
+import { existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { v4 as uuidv4 } from 'uuid';
@@ -185,7 +186,7 @@ class PaddleOCRService {
 
             // Check if we should use virtual environment
             const venvPython = path.join(__dirname, '..', '..', 'python', 'venv', 'Scripts', 'python.exe');
-            const pythonPath = require('fs').existsSync(venvPython) ? venvPython : pythonExe;
+            const pythonPath = existsSync(venvPython) ? venvPython : pythonExe;
 
             const pythonProcess = spawn(pythonPath, [
                 this.paddleOCRScriptPath,

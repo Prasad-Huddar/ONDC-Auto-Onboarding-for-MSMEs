@@ -1,5 +1,6 @@
 import path from "path";
 import { createServer } from "./index";
+import { existsSync } from "fs";
 import * as express from "express";
 
 async function startServer() {
@@ -21,7 +22,7 @@ async function startServer() {
 
     // Check if file exists before serving
     const indexPath = path.join(distPath, "index.html");
-    if (require("fs").existsSync(indexPath)) {
+    if (existsSync(indexPath)) {
       res.sendFile(indexPath);
     } else {
       res.status(404).json({ error: "Frontend not built" });

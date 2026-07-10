@@ -1,5 +1,6 @@
 import { spawn } from 'child_process';
 import fs from 'fs/promises';
+import { existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { v4 as uuidv4 } from 'uuid';
@@ -8,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PYTHON = process.env.PYTHON_PATH ||
-  (fs.existsSync(path.join(__dirname, '../../python/venv/Scripts/python.exe'))
+  (existsSync(path.join(__dirname, '../../python/venv/Scripts/python.exe'))
     ? path.join(__dirname, '../../python/venv/Scripts/python.exe')
     : 'python');
 const PYTHON_DIR = path.join(__dirname, '../../python');
