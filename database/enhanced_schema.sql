@@ -217,7 +217,7 @@ SELECT
   p.*, 
   tm.ondc_category_id, 
   tm.ondc_category_name, 
-  tm.taxonomy_code, 
+  tm.taxonomy_code as mapped_taxonomy_code, 
   tm.combined_confidence as taxonomy_confidence,
   COUNT(DISTINCT pi.id) as image_count,
   COUNT(DISTINCT pv.id) as variant_count
