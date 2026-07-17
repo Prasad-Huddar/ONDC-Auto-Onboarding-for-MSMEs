@@ -1,0 +1,14 @@
+node_modules
+.git
+.env
+.env.local
+dist
+temp
+uploads
+*.log
+.venv
+__pycache__
+*.pyc
+models
+postman
+docs
