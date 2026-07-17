@@ -78,31 +78,11 @@ export async function processDocumentWithEnhancedOCR(
     const tmpFile = path.join(TEMP_DIR, `${documentId}${ext}`);
 
     try {
-        await fs.writeFile(tmpFile, fileBuffer);
-
-        const scriptPath = path.join(PYTHON_DIR, 'enhanced_ocr.py');
-        const args = [
-            '--file', tmpFile,
-            '--type', mimeType,
-            '--doc-type', docType
-        ];
-
-        console.log(`[EnhancedOCR] Processing ${docType} document (${(fileBuffer.length / 1024).toFixed(1)}KB)...`);
-        const result = await runPython(scriptPath, args, 90000);
-
-        return {
-            success: result.success !== false,
-            documentId,
-            rawText: result.raw_text || '',
-            fields: result.fields || {},
-            confidence: result.confidence || 0.5,
-            ocrMethod: result.ocr_method || 'unknown',
-            documentType: result.document_type || docType,
-            error: result.error
-        };
+        // Delegate to Node.js Tesseract.js (no Python needed)
+        const { processDocumentWithEnhancedOCR: cloudOCR } = await import('./cloudAIService.js');
+        return await cloudOCR(fileBuffer, mimeType, docType);
     } catch (error: any) {
         console.error('[EnhancedOCR] Error:', error.message);
-        // Return minimal fallback
         return {
             success: false,
             documentId,
@@ -113,8 +93,6 @@ export async function processDocumentWithEnhancedOCR(
             documentType: docType,
             error: error.message
         };
-    } finally {
-        await fs.unlink(tmpFile).catch(() => { });
     }
 }
 
@@ -123,76 +101,29 @@ export async function analyzeProductWithVision(
     imageBuffer: Buffer,
     textDescription: string = '',
     candidateLabels: string[] = []
-): Promise<{
-    success: boolean;
-    imageId: string;
-    detections: any[];
-    clipAnalysis: any;
-    vitClassification: any;
-    taxonomy: any;
-    imageProperties: any;
-    summary: any;
-    overallConfidence: number;
-    error?: string;
-}> {
-    const imageId = uuidv4();
-    const tmpFile = path.join(TEMP_DIR, `${imageId}.jpg`);
-
+): Promise<any> {
+    // Delegate to the cloud AI service (HuggingFace DETR + CLIP + Tesseract OCR)
+    // This works on Render free tier without any Python dependency
     try {
-        await fs.writeFile(tmpFile, imageBuffer);
-
-        const scriptPath = path.join(PYTHON_DIR, 'enhanced_vision.py');
-        const args = [
-            '--image', tmpFile,
-            '--text', textDescription
-        ];
-
-        if (candidateLabels.length > 0) {
-            args.push('--labels', candidateLabels.join(','));
-        }
-
-        console.log(`[EnhancedVision] Analyzing product image (${(imageBuffer.length / 1024).toFixed(1)}KB)...`);
-        const result = await runPython(scriptPath, args, 120000);
-
-        return {
-            success: result.success !== false,
-            imageId,
-            detections: result.object_detection?.detections || [],
-            clipAnalysis: result.clip_analysis || {},
-            vitClassification: result.vit_classification || {},
-            taxonomy: result.ondc_taxonomy || {},
-            imageProperties: result.image_properties || {},
-            summary: result.summary || {},
-            overallConfidence: result.overall_confidence || 0.5,
-            // Accurate, catalogue-ready fields produced by the pipeline
-            productName: result.product_name || '',
-            category: result.category || '',
-            subcategory: result.subcategory || '',
-            taxonomyCode: result.taxonomy_code || '',
-            confidence: result.confidence || 0,
-            attributes: result.attributes || {},
-            detectedObjects: result.detected_objects || [],
-            dominantColors: result.dominant_colors || [],
-            error: result.error
-        };
-    } catch (error: any) {
-        console.error('[EnhancedVision] Error:', error.message);
+        const { analyzeProductWithVision: cloudAnalyze } = await import('./cloudAIService.js');
+        return await cloudAnalyze(imageBuffer, textDescription);
+    } catch (err: any) {
+        console.error('[EnhancedVision] Cloud AI failed:', err.message);
         return {
             success: false,
-            imageId,
-            detections: [],
-            clipAnalysis: {},
-            vitClassification: {},
-            taxonomy: {},
-            imageProperties: {},
-            summary: {},
-            overallConfidence: 0,
-            error: error.message
+            productName: '',
+            category: '',
+            subcategory: '',
+            taxonomyCode: '',
+            confidence: 0,
+            dominantColors: [],
+            detectedObjects: [],
+            attributes: {},
+            error: err.message
         };
-    } finally {
-        await fs.unlink(tmpFile).catch(() => { });
     }
 }
+
 
 // ─── AI Insights from Real Data ────────────────────────────────────────────
 export async function generateRealAIInsights(userId: string): Promise<{
