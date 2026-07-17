@@ -429,42 +429,26 @@ class EnhancedOCRService {
                 try {
                     console.log('   📄 Searching for embedded text in PDF (Supplementary)...');
 
-                    // Import pdf-parse - it's a CommonJS module
+                    // Use pdf-parse with correct API: pdfParse(buffer) -> { text }
                     const pdfParseModule: any = await import('pdf-parse');
-                    const PDFParse = pdfParseModule.default || pdfParseModule.PDFParse;
-
-                    if (!PDFParse) {
-                        throw new Error('pdf-parse module not found or invalid');
-                    }
-
-                    const parser = new PDFParse({ url: `file://${tempFilePath.replace(/\\/g, '/')}` });
-                    const doc = await parser.load();
-                    let pdfText = '';
-                    const numPages = doc.numPages;
-                    for (let i = 1; i <= numPages; i++) {
-                        const page = await doc.getPage(i);
-                        const textContent = await page.getTextContent();
-                        const pageText = textContent.items.map((item: any) => item.str).join(' ');
-                        pdfText += pageText + '\n';
-                    }
-                    const pdfData = { text: pdfText.trim() };
+                    const pdfParse = pdfParseModule.default || pdfParseModule;
+                    const fileBuffer = await fs.readFile(tempFilePath);
+                    const pdfData = await pdfParse(fileBuffer);
 
                     if (pdfData && pdfData.text && pdfData.text.trim().length > 10) {
-                        // If we already have PaddleOCR text, we can supplement it
                         if (rawText) {
-                            // Merge logic: append if direct extraction brings significantly more text
                             if (pdfData.text.length > rawText.length * 1.5) {
-                                rawText = pdfData.text;
+                                rawText = pdfData.text.trim();
                                 console.log('   ✅ Switched to Direct PDF text (found significantly more content)');
                             } else {
-                                console.log('   ℹ️  PaddleOCR text is sufficient, keeping it');
+                                console.log('   ℹ️  Primary OCR text is sufficient, keeping it');
                             }
                         } else {
-                            rawText = pdfData.text;
+                            rawText = pdfData.text.trim();
                             console.log(`   ✅ Extracted ${rawText.length} characters directly from PDF`);
                         }
                     } else {
-                        console.log('   ⚠️  PDF has no embedded text, OCR is required');
+                        console.log('   ⚠️  PDF has no embedded text, Tesseract OCR required');
                     }
                 } catch (pdfError: any) {
                     console.warn('   ⚠️ Direct PDF extraction failed:', pdfError.message);
