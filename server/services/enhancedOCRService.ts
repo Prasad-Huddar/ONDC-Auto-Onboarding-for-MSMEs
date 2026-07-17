@@ -590,49 +590,35 @@ class EnhancedOCRService {
     }
 
     /**
-     * Internal: Run PaddleOCR using an existing file path
+     * Internal: Extract text from a file using pdf-parse (PDF) or Tesseract.js (images)
+     * Replaces the Python PaddleOCR call - works fully on Render free tier (no Python needed)
      */
     private async runPaddleOCRFromFile(tempFile: string, documentType: string): Promise<{ text: string, fields: any[] }> {
-        return new Promise((resolve, reject) => {
-            let output = '';
-            let errorOutput = '';
+        const mimeType = tempFile.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg';
 
-            const pythonProcess = spawn(this.pythonPath, [
-                this.paddleOCRScriptPath,
-                tempFile,
-                '--type', documentType || 'OTHER'
-            ]);
-
-            pythonProcess.stdout.on('data', (data) => {
-                output += data.toString();
-            });
-
-            pythonProcess.stderr.on('data', (data) => {
-                errorOutput += data.toString();
-            });
-
-            pythonProcess.on('close', (code) => {
-                if (output) {
-                    try {
-                        const jsonMatch = output.match(/\{.*\}/s);
-                        const jsonToParse = jsonMatch ? jsonMatch[0] : output;
-                        const result = JSON.parse(jsonToParse);
-                        if (result.success) {
-                            resolve({
-                                text: result.extractedText || '',
-                                fields: result.extractedFields || []
-                            });
-                        } else {
-                            reject(new Error(result.error || `PaddleOCR failed with code ${code}`));
-                        }
-                    } catch (parseError) {
-                        reject(new Error(`Failed to parse OCR output: ${output.substring(0, 100)}`));
-                    }
-                } else {
-                    reject(new Error(`PaddleOCR failed with code ${code}: ${errorOutput.substring(0, 100)}`));
+        if (mimeType === 'application/pdf') {
+            // Try to extract embedded text from PDF using pdf-parse
+            try {
+                const fileBuffer = await fs.readFile(tempFile);
+                const pdfParse = (await import('pdf-parse')).default;
+                const data = await pdfParse(fileBuffer);
+                if (data && data.text && data.text.trim().length > 20) {
+                    console.log(`   ✅ pdf-parse: extracted ${data.text.length} chars from PDF`);
+                    return { text: data.text.trim(), fields: [] };
                 }
-            });
-        });
+            } catch (pdfErr: any) {
+                console.warn('   ⚠️ pdf-parse failed:', pdfErr.message);
+            }
+        }
+
+        // Fallback: use Tesseract.js for image OCR (also works for scanned PDFs converted to image)
+        try {
+            const fileBuffer = await fs.readFile(tempFile);
+            const text = await this.runTesseractOCR(fileBuffer, mimeType);
+            return { text, fields: [] };
+        } catch (err: any) {
+            throw new Error(`OCR failed: ${err.message}`);
+        }
     }
 
     /**
@@ -797,7 +783,18 @@ class EnhancedOCRService {
     }
 
     private async runTesseractOCR(fileBuffer: Buffer, mimeType: string): Promise<string> {
-        throw new Error('Tesseract OCR is not configured. Please install Tesseract or PaddleOCR dependencies to enable real OCR.');
+        try {
+            const Tesseract = await import('tesseract.js');
+            console.log('   🔍 Running Tesseract.js OCR...');
+            const worker = await Tesseract.createWorker('eng');
+            const { data: { text } } = await worker.recognize(fileBuffer);
+            await worker.terminate();
+            const cleaned = text.trim();
+            console.log(`   ✅ Tesseract.js extracted ${cleaned.length} chars`);
+            return cleaned;
+        } catch (err: any) {
+            throw new Error(`Tesseract.js OCR failed: ${err.message}`);
+        }
     }
 
     /**
