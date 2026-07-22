@@ -63,6 +63,10 @@ export const uploadBusinessDocument: RequestHandler = async (req, res) => {
           documentType,
           userId
         );
+        // Ensure frontend gets extractedText as it looks for it
+        if (result && result.rawText) {
+            result.extractedText = result.rawText;
+        }
       } catch (err: any) {
         console.error(`[BusinessDocs] Document processing failed:`, err);
       }
