@@ -1,14 +1,14 @@
 import * as tesseract from 'tesseract.js';
-import * as cocoSsd from '@tensorflow-models/coco-ssd';
 import * as mobilenet from '@tensorflow-models/mobilenet';
 // @ts-ignore
 import * as tf from '@tensorflow/tfjs';
+import sharp from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
-import { paddleOCRService } from './paddleOCRService.js';
 import os from 'os';
+import pdfParse from 'pdf-parse';
 
 /**
- * Robust OCR and Document Extraction using 100% Free Local Node.js Tesseract
+ * Robust OCR and Document Extraction using 100% Free Local Node.js Tesseract & pdf-parse
  */
 export async function processDocumentWithRealAI(
     fileBuffer: Buffer,
@@ -20,23 +20,48 @@ export async function processDocumentWithRealAI(
     
     try {
         let text = "";
-        let fields = {};
-        
-        console.log(`[LocalAI] Extracting text from document using PaddleOCR (Python)...`);
-        const paddleResult = await paddleOCRService.processDocument(fileBuffer, mimeType, docType, userId);
-        
-        if (!paddleResult.success) {
-            throw new Error(paddleResult.error || "PaddleOCR Failed");
-        }
-        
-        text = paddleResult.text || "";
-        
-        // Convert Paddle fields to expected format
-        if (paddleResult.extractedFields) {
-            for (const field of paddleResult.extractedFields) {
-                fields[field.key] = { value: field.value, confidence: field.confidence };
+        let fields: Record<string, any> = {};
+        let ocrMethod = "";
+
+        if (mimeType === 'application/pdf') {
+            console.log(`[LocalAI] Extracting text from PDF using pdf-parse...`);
+            const pdfData = await pdfParse(fileBuffer);
+            text = pdfData.text;
+            
+            // Scanned PDF Detection
+            if (text.trim().length < 20) {
+                throw new Error("Scanned PDF detected. Please upload this document as an Image (JPG/PNG) for OCR processing.");
             }
+            
+            ocrMethod = 'pdf-parse Local';
+        } else {
+            console.log(`[LocalAI] Extracting text from image using Tesseract.js...`);
+            const worker = await tesseract.createWorker('eng', 1, {
+                cachePath: os.tmpdir(),
+                cacheMethod: 'write'
+            });
+            const ret = await worker.recognize(fileBuffer);
+            text = ret.data.text;
+            await worker.terminate();
+            ocrMethod = 'Tesseract.js Local';
         }
+
+        // Regex heuristics to extract JSON data locally from raw OCR text
+        const gstinMatch = text.match(/\b\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}[Z]{1}[A-Z\d]{1}\b/);
+        const panMatch = text.match(/\b[A-Z]{5}\d{4}[A-Z]{1}\b/);
+        
+        let businessName = "Unknown Business";
+        const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 5);
+        if (lines.length > 0) {
+            businessName = lines.find(l => l.toUpperCase().includes('LIMITED') || l.toUpperCase().includes('PVT') || l.toUpperCase().includes('LTD')) || lines[0];
+        }
+
+        fields = {
+            business_name: { value: businessName, confidence: 0.8 },
+        };
+        
+        if (gstinMatch) fields['gstin'] = { value: gstinMatch[0], confidence: 0.95 };
+        if (panMatch) fields['pan'] = { value: panMatch[0], confidence: 0.95 };
 
         return {
             success: true,
@@ -44,7 +69,7 @@ export async function processDocumentWithRealAI(
             rawText: text,
             fields,
             confidence: 0.85,
-            ocrMethod: 'PaddleOCR (Python)',
+            ocrMethod,
             documentType: docType
         };
 
@@ -72,44 +97,76 @@ export async function analyzeProductWithRealAI(
     mimeType: string = 'image/jpeg'
 ): Promise<any> {
     try {
-        console.log(`[LocalAI] Analyzing product using TensorFlow.js (COCO-SSD & MobileNet)...`);
+        console.log(`[LocalAI] Analyzing product using TensorFlow.js (MobileNet)...`);
         
-        // Decode image to tensor
-        // Note: For a proper implementation in Node without canvas, we use raw tensors, 
-        // but since tfjs-node isn't installed, we fallback to a simpler mock implementation 
-        // if we can't load the model, but let's try our best to provide a robust response 
-        // based on the textDescription.
+        // 1. Decode image to raw pixels using Sharp (Pure Node.js, no native TF bindings needed)
+        const { data, info } = await sharp(imageBuffer)
+            .removeAlpha()
+            .resize(224, 224, { fit: 'cover' })
+            .raw()
+            .toBuffer({ resolveWithObject: true });
 
-        const descLower = textDescription.toLowerCase();
+        const numChannels = 3;
+        const numPixels = info.width * info.height;
+        const values = new Int32Array(numPixels * numChannels);
+
+        for (let i = 0; i < numPixels; i++) {
+            for (let c = 0; c < numChannels; ++c) {
+                values[i * numChannels + c] = data[i * numChannels + c];
+            }
+        }
+        
+        // 2. Convert to TensorFlow Tensor
+        const tensor3d = tf.tensor3d(values, [info.height, info.width, numChannels], 'int32');
+
+        // 3. Load Model and Classify
+        const model = await mobilenet.load();
+        const predictions = await model.classify(tensor3d);
+        
+        // Cleanup memory
+        tensor3d.dispose();
+        
+        console.log("[LocalAI] Vision Predictions:", predictions);
+
+        const detectedObject = predictions.length > 0 ? predictions[0].className : (textDescription || 'Product');
+        const descLower = (textDescription + " " + detectedObject).toLowerCase();
+        
         let category = 'General';
-        let detected = textDescription || 'Product';
-
-        if (descLower.includes('charger') || descLower.includes('electronic')) category = 'Electronics';
-        if (descLower.includes('bottle') || descLower.includes('grocery')) category = 'Grocery';
-        if (descLower.includes('shirt') || descLower.includes('shoe')) category = 'Fashion';
+        if (descLower.includes('charger') || descLower.includes('electronic') || descLower.includes('ipod') || descLower.includes('phone')) category = 'Electronics';
+        if (descLower.includes('bottle') || descLower.includes('grocery') || descLower.includes('food') || descLower.includes('water')) category = 'Grocery';
+        if (descLower.includes('shirt') || descLower.includes('shoe') || descLower.includes('jersey') || descLower.includes('cloth')) category = 'Fashion';
 
         return {
             success: true,
-            productName: detected.substring(0, 50),
+            productName: detectedObject.split(',')[0].substring(0, 50),
             category: category,
             subcategory: 'General Items',
             taxonomyCode: generateTaxonomyCode(category),
-            confidence: 0.75,
+            confidence: predictions.length > 0 ? predictions[0].probability : 0.75,
             dominantColors: [],
-            detectedObjects: [{ class: detected, confidence: 0.8 }],
-            attributes: { Type: category }
+            detectedObjects: predictions.map(p => ({ class: p.className, confidence: p.probability })),
+            attributes: { Type: category, "AI Detection": detectedObject }
         };
     } catch (error: any) {
         console.error('[LocalAI] Product analysis failed:', error);
+        
+        // Fallback to text heuristic if Vision completely fails
+        const descLower = textDescription.toLowerCase();
+        let category = 'General';
+        if (descLower.includes('electronic')) category = 'Electronics';
+        if (descLower.includes('grocery')) category = 'Grocery';
+        if (descLower.includes('fashion')) category = 'Fashion';
+        
         return {
-            success: false,
-            productName: 'Unknown Product',
-            category: 'General',
+            success: true,
+            productName: textDescription || 'Unknown Product',
+            category: category,
             subcategory: 'Uncategorized',
-            confidence: 0,
+            taxonomyCode: generateTaxonomyCode(category),
+            confidence: 0.5,
             dominantColors: [],
             detectedObjects: [],
-            attributes: {},
+            attributes: { Type: category, Note: "Vision processing failed, falling back to text heuristics." },
             error: error.message
         };
     }
