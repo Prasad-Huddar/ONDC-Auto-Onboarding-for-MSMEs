@@ -98,8 +98,8 @@ class PaddleOCRService {
     constructor() {
         // Configure paths - adjust based on your Python installation
         this.pythonPath = process.env.PYTHON_PATH || 'python';
-        this.paddleOCRScriptPath = path.join(__dirname, '..', '..', 'python', 'paddle_ocr.py');
-        this.tempDir = path.join(__dirname, '..', '..', 'temp');
+        this.paddleOCRScriptPath = path.join(__dirname, '..', 'python', 'paddle_ocr.py');
+        this.tempDir = path.join(__dirname, '..', 'temp');
         this.ensureTempDir();
     }
 
@@ -185,7 +185,7 @@ class PaddleOCRService {
             const pythonExe = process.env.PYTHON_PATH || 'python';
 
             // Check if we should use virtual environment
-            const venvPython = path.join(__dirname, '..', '..', 'python', 'venv', 'Scripts', 'python.exe');
+            const venvPython = path.join(__dirname, '..', 'python', 'venv', 'Scripts', 'python.exe');
             const pythonPath = existsSync(venvPython) ? venvPython : pythonExe;
 
             const pythonProcess = spawn(pythonPath, [

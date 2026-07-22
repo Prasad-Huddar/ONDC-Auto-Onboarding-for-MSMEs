@@ -4,6 +4,7 @@ import * as mobilenet from '@tensorflow-models/mobilenet';
 // @ts-ignore
 import * as tf from '@tensorflow/tfjs';
 import { v4 as uuidv4 } from 'uuid';
+import { paddleOCRService } from './paddleOCRService.js';
 import os from 'os';
 import pdfParse from 'pdf-parse';
 
@@ -20,38 +21,50 @@ export async function processDocumentWithRealAI(
     
     try {
         let text = "";
+        let fields = {};
+        let ocrMethod = "";
 
         if (mimeType === 'application/pdf') {
             console.log(`[LocalAI] Extracting text from PDF using pdf-parse...`);
             const pdfData = await pdfParse(fileBuffer);
             text = pdfData.text;
+            ocrMethod = 'pdf-parse Local';
+            
+            // Regex heuristics for PDF
+            const gstinMatch = text.match(/\b\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}[Z]{1}[A-Z\d]{1}\b/);
+            const panMatch = text.match(/\b[A-Z]{5}\d{4}[A-Z]{1}\b/);
+            
+            let businessName = "Unknown Business";
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 5);
+            if (lines.length > 0) {
+                businessName = lines.find(l => l.toUpperCase().includes('LIMITED') || l.toUpperCase().includes('PVT') || l.toUpperCase().includes('LTD')) || lines[0];
+            }
+
+            fields = {
+                business_name: { value: businessName, confidence: 0.8 },
+            };
+            
+            if (gstinMatch) fields['gstin'] = { value: gstinMatch[0], confidence: 0.95 };
+            if (panMatch) fields['pan'] = { value: panMatch[0], confidence: 0.95 };
+            
         } else {
-            console.log(`[LocalAI] Extracting text from image using Tesseract.js...`);
-            const worker = await tesseract.createWorker('eng', 1, {
-                cachePath: os.tmpdir(),
-                cacheMethod: 'write'
-            });
-            const ret = await worker.recognize(fileBuffer);
-            text = ret.data.text;
-            await worker.terminate();
+            console.log(`[LocalAI] Extracting text from image using PaddleOCR (Python)...`);
+            const paddleResult = await paddleOCRService.processDocument(fileBuffer, mimeType, docType, userId);
+            
+            if (!paddleResult.success) {
+                throw new Error(paddleResult.error || "PaddleOCR Failed");
+            }
+            
+            text = paddleResult.text || "";
+            ocrMethod = 'PaddleOCR (Python)';
+            
+            // Convert Paddle fields to expected format
+            if (paddleResult.extractedFields) {
+                for (const field of paddleResult.extractedFields) {
+                    fields[field.key] = { value: field.value, confidence: field.confidence };
+                }
+            }
         }
-
-        // Regex heuristics to extract JSON data locally from raw OCR text
-        const gstinMatch = text.match(/\b\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}[Z]{1}[A-Z\d]{1}\b/);
-        const panMatch = text.match(/\b[A-Z]{5}\d{4}[A-Z]{1}\b/);
-        
-        let businessName = "Unknown Business";
-        const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 5);
-        if (lines.length > 0) {
-            businessName = lines.find(l => l.toUpperCase().includes('LIMITED') || l.toUpperCase().includes('PVT') || l.toUpperCase().includes('LTD')) || lines[0];
-        }
-
-        const fields: Record<string, any> = {
-            business_name: { value: businessName, confidence: 0.8 },
-        };
-        
-        if (gstinMatch) fields.gstin = { value: gstinMatch[0], confidence: 0.95 };
-        if (panMatch) fields.pan = { value: panMatch[0], confidence: 0.95 };
 
         return {
             success: true,
@@ -59,7 +72,7 @@ export async function processDocumentWithRealAI(
             rawText: text,
             fields,
             confidence: 0.85,
-            ocrMethod: mimeType === 'application/pdf' ? 'pdf-parse Local' : 'Tesseract.js Local',
+            ocrMethod,
             documentType: docType
         };
 
