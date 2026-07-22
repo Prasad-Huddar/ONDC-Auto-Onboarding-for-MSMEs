@@ -4,6 +4,7 @@ import * as mobilenet from '@tensorflow-models/mobilenet';
 // @ts-ignore
 import * as tf from '@tensorflow/tfjs';
 import { v4 as uuidv4 } from 'uuid';
+import os from 'os';
 
 /**
  * Robust OCR and Document Extraction using 100% Free Local Node.js Tesseract
@@ -19,7 +20,10 @@ export async function processDocumentWithRealAI(
     try {
         console.log(`[LocalAI] Processing document of type ${docType} using Tesseract.js...`);
         
-        const worker = await tesseract.createWorker('eng');
+        const worker = await tesseract.createWorker('eng', 1, {
+            cachePath: os.tmpdir(),
+            cacheMethod: 'write'
+        });
         const ret = await worker.recognize(fileBuffer);
         const text = ret.data.text;
         await worker.terminate();
