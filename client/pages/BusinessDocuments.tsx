@@ -491,7 +491,7 @@ export default function BusinessDocuments() {
               ? {
                 ...doc,
                 status: 'error',
-                progressMessage: 'Processing failed',
+                progressMessage: ocrResult.error || 'Processing failed',
                 progressStatus: 'error'
               }
               : doc
