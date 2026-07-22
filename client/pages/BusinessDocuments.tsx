@@ -491,7 +491,7 @@ export default function BusinessDocuments() {
               ? {
                 ...doc,
                 status: 'error',
-                progressMessage: ocrResult.error || 'Processing failed',
+                progressMessage: 'Processing failed',
                 progressStatus: 'error'
               }
               : doc
@@ -1133,9 +1133,7 @@ export default function BusinessDocuments() {
                       <AlertCircle className="h-4 w-4 text-red-600" />
                       <AlertTitle className="text-red-800">Processing Failed</AlertTitle>
                       <AlertDescription className="text-red-700">
-                        {doc.progressMessage && doc.progressMessage !== 'Processing failed' 
-                          ? `Error: ${doc.progressMessage}` 
-                          : 'Unable to extract information from this document. Please try re-uploading or use a different OCR engine.'}
+                        Unable to extract information from this document. Please try re-uploading or use a different OCR engine.
                       </AlertDescription>
                     </Alert>
                   </CardContent>

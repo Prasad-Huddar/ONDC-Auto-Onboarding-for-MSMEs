@@ -78,9 +78,9 @@ export async function processDocumentWithEnhancedOCR(
     const tmpFile = path.join(TEMP_DIR, `${documentId}${ext}`);
 
     try {
-        // Delegate to Node.js Tesseract.js (no Python needed)
-        const { processDocumentWithEnhancedOCR: cloudOCR } = await import('./cloudAIService.js');
-        return await cloudOCR(fileBuffer, mimeType, docType);
+        // Delegate to Gemini Multimodal AI
+        const { processDocumentWithRealAI } = await import('./realAIService.js');
+        return await processDocumentWithRealAI(fileBuffer, mimeType, docType, userId);
     } catch (error: any) {
         console.error('[EnhancedOCR] Error:', error.message);
         return {
@@ -102,11 +102,11 @@ export async function analyzeProductWithVision(
     textDescription: string = '',
     candidateLabels: string[] = []
 ): Promise<any> {
-    // Delegate to the cloud AI service (HuggingFace DETR + CLIP + Tesseract OCR)
-    // This works on Render free tier without any Python dependency
+    // Delegate to the Gemini Multimodal AI service
+    // This is robust, production-ready, and highly accurate
     try {
-        const { analyzeProductWithVision: cloudAnalyze } = await import('./cloudAIService.js');
-        return await cloudAnalyze(imageBuffer, textDescription);
+        const { analyzeProductWithRealAI } = await import('./realAIService.js');
+        return await analyzeProductWithRealAI(imageBuffer, textDescription);
     } catch (err: any) {
         console.error('[EnhancedVision] Cloud AI failed:', err.message);
         return {

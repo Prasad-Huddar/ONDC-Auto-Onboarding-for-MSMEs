@@ -395,19 +395,18 @@ class EnhancedOCRService {
         console.log(`   MIME type: ${mimeType}`);
 
         try {
-            // Create temp file for AI processing
-            const tempFilePath = path.join(this.tempDir, `doc_${documentId}.${this.getFileExtension(mimeType)}`);
-            await fs.writeFile(tempFilePath, fileBuffer);
-
             let rawText = '';
             let metadata: any = {
                 fileSize: fileBuffer.length
             };
-            let paddleFields: ExtractedField[] = [];
 
-            // Strategy 1: Fast Python OCR (PaddleOCR)
-            // Try PaddleOCR first for robust extraction
-            console.log('[DEBUG] Running Primary OCR...');
+            // Create temp file for AI processing
+            const tempFilePath = path.join(this.tempDir, `doc_${documentId}.${this.getFileExtension(mimeType)}`);
+            await fs.writeFile(tempFilePath, fileBuffer);
+
+            // NEW: Always run PaddleOCR strategy first for maximum accuracy and layout support
+            console.log('   🔍 Running PaddleOCR (Primary Engine)...');
+            let paddleFields: ExtractedField[] = [];
             let paddleOCRFailed = false;
             let paddleErrorMessage = '';
 
@@ -430,36 +429,42 @@ class EnhancedOCRService {
                 try {
                     console.log('   📄 Searching for embedded text in PDF (Supplementary)...');
 
-                    // Use pdf2json which is much more robust against 'bad XRef entry' errors
-                    const PDFParser = (await import('pdf2json')).default;
-                    const pdfParser = new PDFParser(null, 1);
-                    
-                    const pdfDataText = await new Promise<string>((resolve) => {
-                        pdfParser.on('pdfParser_dataReady', () => {
-                            resolve(pdfParser.getRawTextContent());
-                        });
-                        pdfParser.on('pdfParser_dataError', (err) => {
-                            console.warn('   ⚠️ pdf2json warning:', err.parserError);
-                            // Even on error, try to get whatever text was extracted
-                            resolve(pdfParser.getRawTextContent() || '');
-                        });
-                        pdfParser.loadPDF(tempFilePath);
-                    });
+                    // Import pdf-parse - it's a CommonJS module
+                    const pdfParseModule: any = await import('pdf-parse');
+                    const PDFParse = pdfParseModule.default || pdfParseModule.PDFParse;
 
-                    if (pdfDataText && pdfDataText.trim().length > 10) {
+                    if (!PDFParse) {
+                        throw new Error('pdf-parse module not found or invalid');
+                    }
+
+                    const parser = new PDFParse({ url: `file://${tempFilePath.replace(/\\/g, '/')}` });
+                    const doc = await parser.load();
+                    let pdfText = '';
+                    const numPages = doc.numPages;
+                    for (let i = 1; i <= numPages; i++) {
+                        const page = await doc.getPage(i);
+                        const textContent = await page.getTextContent();
+                        const pageText = textContent.items.map((item: any) => item.str).join(' ');
+                        pdfText += pageText + '\n';
+                    }
+                    const pdfData = { text: pdfText.trim() };
+
+                    if (pdfData && pdfData.text && pdfData.text.trim().length > 10) {
+                        // If we already have PaddleOCR text, we can supplement it
                         if (rawText) {
-                            if (pdfDataText.length > rawText.length * 1.5) {
-                                rawText = pdfDataText.trim();
+                            // Merge logic: append if direct extraction brings significantly more text
+                            if (pdfData.text.length > rawText.length * 1.5) {
+                                rawText = pdfData.text;
                                 console.log('   ✅ Switched to Direct PDF text (found significantly more content)');
                             } else {
-                                console.log('   ℹ️  Primary OCR text is sufficient, keeping it');
+                                console.log('   ℹ️  PaddleOCR text is sufficient, keeping it');
                             }
                         } else {
-                            rawText = pdfData.text.trim();
+                            rawText = pdfData.text;
                             console.log(`   ✅ Extracted ${rawText.length} characters directly from PDF`);
                         }
                     } else {
-                        console.log('   ⚠️  PDF has no embedded text, Tesseract OCR required');
+                        console.log('   ⚠️  PDF has no embedded text, OCR is required');
                     }
                 } catch (pdfError: any) {
                     console.warn('   ⚠️ Direct PDF extraction failed:', pdfError.message);
@@ -512,8 +517,46 @@ class EnhancedOCRService {
                 : 0.8;
 
             // Strategy 3: Advanced AI (spaCy / LayoutLM / Donut)
-            // Skipping broken Python Advanced AI Analyzer
-            console.log('   ⚡ Skipping Advanced AI Analysis (Disabled in production)');
+            // Run high-accuracy entity extraction and layout understanding
+            // OPTIMIZATION: Only run if confidence is low or specific fields are missing
+            const needsAI = avgConfidence < 0.85 || extractedFields.length < 5;
+
+            if (needsAI) {
+                try {
+                    console.log('   🤖 Running Advanced AI Analysis (spaCy/LayoutLM)...');
+                    const advancedResults = await this.runAdvancedAIAnalyzer(rawText, documentType, tempFilePath);
+
+                    if (advancedResults) {
+                        if (advancedResults.entities) {
+                            extractedFields = this.enrichFieldsWithAI(extractedFields, advancedResults.entities);
+                        }
+                        if (advancedResults.layout) {
+                            metadata.layoutInfo = advancedResults.layout;
+                            console.log('   📜 Layout understanding complete');
+                        }
+                        if (advancedResults.seller_profile) {
+                            metadata.sellerProfile = advancedResults.seller_profile;
+                            console.log('   📄 Structured seller profile generated');
+                        }
+                    }
+                } catch (aiError) {
+                    console.warn('   ⚠️ Advanced AI extraction failed:', aiError);
+                }
+            } else {
+                console.log('   ⚡ Skipping Advanced AI Analysis (Confidence high enough)');
+            }
+
+            console.log(`   ✅ Extracted ${extractedFields.length} fields total`);
+            extractedFields.forEach(field => {
+                console.log(`      ${field.label}: ${field.value} (${field.validationStatus})`);
+            });
+
+            // Recalculate overall confidence if AI was run
+            if (needsAI) {
+                avgConfidence = extractedFields.length > 0
+                    ? extractedFields.reduce((sum, f) => sum + f.confidence, 0) / extractedFields.length
+                    : 0.8;
+            }
 
             // Save to database
             await this.saveToDatabase(documentId, documentType, rawText, extractedFields, avgConfidence, userId);
@@ -547,41 +590,49 @@ class EnhancedOCRService {
     }
 
     /**
-     * Internal: Extract text from a file using pdf-parse (PDF) or Tesseract.js (images)
-     * Replaces the Python PaddleOCR call - works fully on Render free tier (no Python needed)
+     * Internal: Run PaddleOCR using an existing file path
      */
     private async runPaddleOCRFromFile(tempFile: string, documentType: string): Promise<{ text: string, fields: any[] }> {
-        const mimeType = tempFile.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg';
+        return new Promise((resolve, reject) => {
+            let output = '';
+            let errorOutput = '';
 
-        if (mimeType === 'application/pdf') {
-            // Try to extract embedded text from PDF using pdf2json
-            try {
-                const PDFParser = (await import('pdf2json')).default;
-                const pdfParser = new PDFParser(null, 1);
-                
-                const pdfDataText = await new Promise<string>((resolve) => {
-                    pdfParser.on('pdfParser_dataReady', () => resolve(pdfParser.getRawTextContent()));
-                    pdfParser.on('pdfParser_dataError', (err) => resolve(pdfParser.getRawTextContent() || ''));
-                    pdfParser.loadPDF(tempFile);
-                });
+            const pythonProcess = spawn(this.pythonPath, [
+                this.paddleOCRScriptPath,
+                tempFile,
+                '--type', documentType || 'OTHER'
+            ]);
 
-                if (pdfDataText && pdfDataText.trim().length > 20) {
-                    console.log(`   ✅ pdf2json: extracted ${pdfDataText.length} chars from PDF`);
-                    return { text: pdfDataText.trim(), fields: [] };
+            pythonProcess.stdout.on('data', (data) => {
+                output += data.toString();
+            });
+
+            pythonProcess.stderr.on('data', (data) => {
+                errorOutput += data.toString();
+            });
+
+            pythonProcess.on('close', (code) => {
+                if (output) {
+                    try {
+                        const jsonMatch = output.match(/\{.*\}/s);
+                        const jsonToParse = jsonMatch ? jsonMatch[0] : output;
+                        const result = JSON.parse(jsonToParse);
+                        if (result.success) {
+                            resolve({
+                                text: result.extractedText || '',
+                                fields: result.extractedFields || []
+                            });
+                        } else {
+                            reject(new Error(result.error || `PaddleOCR failed with code ${code}`));
+                        }
+                    } catch (parseError) {
+                        reject(new Error(`Failed to parse OCR output: ${output.substring(0, 100)}`));
+                    }
+                } else {
+                    reject(new Error(`PaddleOCR failed with code ${code}: ${errorOutput.substring(0, 100)}`));
                 }
-            } catch (pdfErr: any) {
-                console.warn('   ⚠️ pdf2json failed:', pdfErr.message);
-            }
-        }
-
-        // Fallback: use Tesseract.js for image OCR (also works for scanned PDFs converted to image)
-        try {
-            const fileBuffer = await fs.readFile(tempFile);
-            const text = await this.runTesseractOCR(fileBuffer, mimeType);
-            return { text, fields: [] };
-        } catch (err: any) {
-            throw new Error(`OCR failed: ${err.message}`);
-        }
+            });
+        });
     }
 
     /**
@@ -682,51 +733,71 @@ class EnhancedOCRService {
     }
 
     /**
-     * Run PaddleOCR on image/PDF (Fallback to pdf-parse / Tesseract.js)
+     * Run PaddleOCR on image/PDF
      */
     private async runPaddleOCR(fileBuffer: Buffer, mimeType: string): Promise<string> {
-        console.log('   🔧 Using js-based fallback for old runPaddleOCR...');
-        if (mimeType === 'application/pdf') {
-            try {
-                const pdfParseModule: any = await import('pdf-parse');
-                const pdfParse = pdfParseModule.default || pdfParseModule;
-                const data = await pdfParse(fileBuffer);
-                if (data && data.text && data.text.trim().length > 20) {
-                    return data.text.trim();
-                }
-            } catch (err) {
-                console.warn('pdf-parse failed in runPaddleOCR:', err);
-            }
+        let tempFile = path.join(this.tempDir, `temp_${Date.now()}.${this.getFileExtension(mimeType)}`);
+
+        try {
+            await fs.writeFile(tempFile, fileBuffer);
+
+
+            return new Promise((resolve, reject) => {
+                let output = '';
+                let errorOutput = '';
+
+                console.log('   🔧 Calling Python script with file:', tempFile);
+                const pythonProcess = spawn(this.pythonPath, [
+                    this.paddleOCRScriptPath,
+                    tempFile,
+                    '--type', 'OTHER'
+                ]);
+
+                pythonProcess.stdout.on('data', (data) => {
+                    output += data.toString();
+                });
+
+                pythonProcess.stderr.on('data', (data) => {
+                    errorOutput += data.toString();
+                });
+
+                pythonProcess.on('close', async (code) => {
+                    await fs.unlink(tempFile).catch(() => { });
+
+                    if (output) {
+                        try {
+                            // Find the JSON part in the output (in case there are other logs)
+                            const jsonMatch = output.match(/\{.*\}/s);
+                            const jsonToParse = jsonMatch ? jsonMatch[0] : output;
+
+                            const result = JSON.parse(jsonToParse);
+                            if (result.success && result.extractedText) {
+                                resolve(result.extractedText);
+                            } else {
+                                reject(new Error(result.error || `PaddleOCR failed with code ${code}`));
+                            }
+                        } catch (parseError) {
+                            console.error('Failed to parse PaddleOCR output:', parseError);
+                            console.error('Raw output:', output);
+                            reject(new Error(`Failed to parse OCR output: ${output.substring(0, 100)}...`));
+                        }
+                    } else {
+                        reject(new Error(`PaddleOCR failed with code ${code}: ${errorOutput || 'No output'}`));
+                    }
+                });
+
+                pythonProcess.on('error', (error) => {
+                    reject(new Error(`Failed to start PaddleOCR: ${error.message}`));
+                });
+            });
+        } catch (error: any) {
+            await fs.unlink(tempFile).catch(() => { });
+            throw error;
         }
-        
-        return await this.runTesseractOCR(fileBuffer, mimeType);
     }
 
     private async runTesseractOCR(fileBuffer: Buffer, mimeType: string): Promise<string> {
-        try {
-            let bufferToProcess = fileBuffer;
-            if (mimeType === 'application/pdf') {
-                console.log('   🔄 Converting PDF to image for Tesseract...');
-                try {
-                    bufferToProcess = await sharp(fileBuffer, { density: 300 }).jpeg().toBuffer();
-                } catch (sharpErr: any) {
-                    console.warn(`   ⚠️ sharp cannot convert PDF directly without libvips/poppler support: ${sharpErr.message}`);
-                    return ''; // We cannot OCR this PDF without image conversion
-                }
-            }
-
-            const Tesseract = await import('tesseract.js');
-            console.log('   🔍 Running Tesseract.js OCR...');
-            const worker = await Tesseract.createWorker('eng');
-            const { data: { text } } = await worker.recognize(bufferToProcess);
-            await worker.terminate();
-            const cleaned = text.trim();
-            console.log(`   ✅ Tesseract.js extracted ${cleaned.length} chars`);
-            return cleaned;
-        } catch (err: any) {
-            console.warn(`   ⚠️ Tesseract.js OCR failed: ${err.message}`);
-            return '';
-        }
+        throw new Error('Tesseract OCR is not configured. Please install Tesseract or PaddleOCR dependencies to enable real OCR.');
     }
 
     /**
