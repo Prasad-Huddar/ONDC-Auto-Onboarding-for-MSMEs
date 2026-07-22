@@ -14,8 +14,14 @@ def process_image(image_path, doc_type):
         # Initialize OCR - use english by default
         ocr = PaddleOCR(use_angle_cls=True, lang='en', show_log=False)
         
+        # Check if PDF
+        is_pdf = str(image_path).lower().endswith('.pdf')
+        
         # Run OCR
-        result = ocr.ocr(image_path, cls=True)
+        if is_pdf:
+            result = ocr.ocr(image_path, cls=True, page_num=1)
+        else:
+            result = ocr.ocr(image_path, cls=True)
         
         if not result or not result[0]:
             return {
