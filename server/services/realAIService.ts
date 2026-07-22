@@ -1,12 +1,12 @@
-import { GoogleGenAI, Type, Schema } from '@google/genai';
+import Groq from 'groq-sdk';
 import { v4 as uuidv4 } from 'uuid';
 
-// Initialize Gemini Client
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
-const MODEL_NAME = 'gemini-2.5-flash';
+// Initialize Groq Client
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY || '' });
+const VISION_MODEL = 'llama-3.2-11b-vision-preview'; // Ultra-fast free vision model
 
 /**
- * Robust OCR and Document Extraction using Gemini Multimodal
+ * Robust OCR and Document Extraction using Groq Multimodal
  */
 export async function processDocumentWithRealAI(
     fileBuffer: Buffer,
@@ -16,48 +16,49 @@ export async function processDocumentWithRealAI(
 ): Promise<any> {
     const documentId = uuidv4();
     
-    if (!process.env.GEMINI_API_KEY) {
-        console.warn('⚠️ GEMINI_API_KEY is not set. Using fallback mock data.');
+    if (!process.env.GROQ_API_KEY) {
+        console.warn('⚠️ GROQ_API_KEY is not set. Using fallback mock data.');
         return generateMockDocResult(documentId, docType);
     }
 
     try {
-        console.log(`[RealAI] Processing document of type ${docType} using ${MODEL_NAME}...`);
+        console.log(`[RealAI] Processing document of type ${docType} using ${VISION_MODEL}...`);
         
-        const responseSchema: Schema = {
-            type: Type.OBJECT,
-            properties: {
-                business_name: { type: Type.STRING, description: "The exact legal name of the business or entity." },
-                address: { type: Type.STRING, description: "The complete registered address." },
-                gstin: { type: Type.STRING, description: "15-character GST Identification Number if present." },
-                pan: { type: Type.STRING, description: "10-character PAN number if present." },
-                document_type: { type: Type.STRING, description: "Classify this document (e.g., 'GST Certificate', 'PAN Card', 'Bank Statement', 'Udyam Certificate', 'FSSAI License')" }
-            },
-            required: ["document_type", "business_name"]
-        };
+        const base64Image = fileBuffer.toString('base64');
+        const dataUrl = `data:${mimeType};base64,${base64Image}`;
 
-        const response = await ai.models.generateContent({
-            model: MODEL_NAME,
-            contents: [
+        const prompt = `You are a strict data extraction AI. Look at this document (expected type: ${docType}). 
+Extract the following information and output ONLY valid JSON without any markdown formatting.
+Required JSON format:
+{
+  "business_name": "The exact legal name of the business",
+  "address": "The complete registered address",
+  "gstin": "15-character GST Identification Number if present, otherwise null",
+  "pan": "10-character PAN number if present, otherwise null",
+  "document_type": "Classify this document (e.g., GST Certificate, PAN Card, Udyam Certificate)"
+}`;
+
+        const completion = await groq.chat.completions.create({
+            model: VISION_MODEL,
+            messages: [
                 {
                     role: 'user',
-                    parts: [
-                        { text: `Extract the business information from this document. Expected type might be: ${docType}. Extract accurately.` },
-                        { inlineData: { data: fileBuffer.toString('base64'), mimeType: mimeType } }
+                    content: [
+                        { type: 'text', text: prompt },
+                        { type: 'image_url', image_url: { url: dataUrl } }
                     ]
                 }
             ],
-            config: {
-                responseMimeType: "application/json",
-                responseSchema: responseSchema,
-                temperature: 0.1 // Low temperature for factual extraction
-            }
+            temperature: 0.1, // Low temperature for factual extraction
         });
 
-        const textRes = response.text;
-        if (!textRes) throw new Error("Gemini returned empty text.");
+        let textRes = completion.choices[0]?.message?.content || '{}';
         
-        const extractedData = JSON.parse(textRes);
+        // Strip markdown if Groq accidentally includes it
+        if (textRes.startsWith('```json')) textRes = textRes.substring(7);
+        if (textRes.endsWith('```')) textRes = textRes.slice(0, -3);
+        
+        const extractedData = JSON.parse(textRes.trim());
         
         // Format into fields expected by the frontend
         const fields: Record<string, any> = {};
@@ -73,7 +74,7 @@ export async function processDocumentWithRealAI(
             rawText: JSON.stringify(extractedData),
             fields,
             confidence: 0.95,
-            ocrMethod: 'Gemini-2.5-Flash Vision',
+            ocrMethod: 'Groq Llama-3.2 Vision',
             documentType: extractedData.document_type || docType
         };
 
@@ -93,55 +94,56 @@ export async function processDocumentWithRealAI(
 }
 
 /**
- * Robust Product Analysis & Taxonomy Mapping using Gemini Multimodal
+ * Robust Product Analysis & Taxonomy Mapping using Groq Multimodal
  */
 export async function analyzeProductWithRealAI(
     imageBuffer: Buffer,
     textDescription: string = '',
     mimeType: string = 'image/jpeg'
 ): Promise<any> {
-    if (!process.env.GEMINI_API_KEY) {
-        console.warn('⚠️ GEMINI_API_KEY is not set. Using fallback mock data.');
+    if (!process.env.GROQ_API_KEY) {
+        console.warn('⚠️ GROQ_API_KEY is not set. Using fallback mock data.');
         return generateMockProductResult();
     }
 
     try {
-        console.log(`[RealAI] Analyzing product using ${MODEL_NAME}...`);
+        console.log(`[RealAI] Analyzing product using ${VISION_MODEL}...`);
         
-        const responseSchema: Schema = {
-            type: Type.OBJECT,
-            properties: {
-                productName: { type: Type.STRING, description: "A clean, descriptive name for the product based on the image." },
-                category: { type: Type.STRING, description: "The broad e-commerce category (e.g., 'Electronics', 'Grocery', 'Fashion')." },
-                subcategory: { type: Type.STRING, description: "The specific subcategory." },
-                dominantColors: { type: Type.ARRAY, items: { type: Type.STRING }, description: "List of main colors visible." },
-                attributes: { type: Type.OBJECT, description: "Key specifications (e.g., brand, weight, material, size)." }
-            },
-            required: ["productName", "category", "subcategory"]
-        };
+        const base64Image = fileBuffer.toString('base64');
+        const dataUrl = `data:${mimeType};base64,${base64Image}`;
 
-        const response = await ai.models.generateContent({
-            model: MODEL_NAME,
-            contents: [
+        const prompt = `You are an e-commerce product analysis AI. Look at this product image. ${textDescription ? 'User description: ' + textDescription : ''}.
+Extract product details and output ONLY valid JSON without markdown formatting.
+Required JSON format:
+{
+  "productName": "A clean, descriptive name for the product based on the image",
+  "category": "The broad e-commerce category (e.g., Electronics, Grocery, Fashion)",
+  "subcategory": "The specific subcategory",
+  "dominantColors": ["List", "of", "main", "colors"],
+  "attributes": {"Brand": "...", "Material": "...", "Type": "..."}
+}`;
+
+        const completion = await groq.chat.completions.create({
+            model: VISION_MODEL,
+            messages: [
                 {
                     role: 'user',
-                    parts: [
-                        { text: `Analyze this product image. ${textDescription ? 'User description: ' + textDescription : ''}. Provide a clear product name, category mapping, and extract visual attributes.` },
-                        { inlineData: { data: imageBuffer.toString('base64'), mimeType: mimeType } }
+                    content: [
+                        { type: 'text', text: prompt },
+                        { type: 'image_url', image_url: { url: dataUrl } }
                     ]
                 }
             ],
-            config: {
-                responseMimeType: "application/json",
-                responseSchema: responseSchema,
-                temperature: 0.2
-            }
+            temperature: 0.2,
         });
 
-        const textRes = response.text;
-        if (!textRes) throw new Error("Gemini returned empty text.");
+        let textRes = completion.choices[0]?.message?.content || '{}';
         
-        const result = JSON.parse(textRes);
+        // Strip markdown
+        if (textRes.startsWith('```json')) textRes = textRes.substring(7);
+        if (textRes.endsWith('```')) textRes = textRes.slice(0, -3);
+        
+        const result = JSON.parse(textRes.trim());
 
         return {
             success: true,
@@ -171,7 +173,7 @@ export async function analyzeProductWithRealAI(
 }
 
 function generateTaxonomyCode(category: string): string {
-    const cat = category.toLowerCase();
+    const cat = (category || '').toLowerCase();
     if (cat.includes('grocery') || cat.includes('food')) return 'RET10';
     if (cat.includes('fashion') || cat.includes('cloth')) return 'RET12';
     if (cat.includes('electronic')) return 'RET14';
