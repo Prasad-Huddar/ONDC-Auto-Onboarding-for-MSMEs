@@ -731,13 +731,16 @@ export const generateProducts: RequestHandler = async (req, res) => {
         if (visionAISuccess) {
           applyPythonVision(!hasUserDescription);
         } else if (!hasUserDescription) {
-          // No vision + no description -> fall back to filename analysis
-          const filenameName = imageName.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' ');
-          productName = filenameName.charAt(0).toUpperCase() + filenameName.slice(1);
+          // No vision + no description -> use color/generic name (NEVER filename)
+          // The tiered AI in cloudAIService already tried cloud + local fallback
+          const detectedColor = visionResult?.dominantColors?.[0] || '';
+          productName = detectedColor && detectedColor !== 'Unknown'
+            ? `${detectedColor} Product`
+            : 'Product';
           const fc = classifyWithConfidence(productName, '');
           category = fc.category;
           productConfidence = fc.confidence;
-          console.log(`   ⚠️  Vision unavailable, using filename: ${productName}`);
+          console.log(`   ⚠️  All AI tiers failed, using generic name: ${productName}`);
         }
 
         // ─── Unified deterministic category correction ────────────────────────

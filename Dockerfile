@@ -24,7 +24,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm run build
 
-# ── Stage 2: Production ────────────────────────────────────────────────────────
+# ── Stage 2: Production ──────────────────────────────────────────────────────
 FROM node:20-slim
 
 # Install runtime system libraries
@@ -45,8 +45,11 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/eng.traineddata ./eng.traineddata
 COPY --from=builder /app/public ./public
 
+# TF.js and Tesseract environment
 ENV NODE_ENV=production
 ENV PORT=8080
+ENV TESSDATA_PREFIX=/app
+ENV NODE_OPTIONS="--max-old-space-size=450"
 
 EXPOSE 8080
 

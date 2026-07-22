@@ -29,6 +29,8 @@
   "dependencies": {
     "@clerk/clerk-react": "^5.49.1",
     "@clerk/express": "^1.7.50",
+    "@tensorflow-models/coco-ssd": "^2.2.3",
+    "@tensorflow-models/mobilenet": "^2.1.1",
     "@types/newman": "^5.3.6",
     "@types/sharp": "^0.31.1",
     "@types/swagger-ui-express": "^4.1.8",

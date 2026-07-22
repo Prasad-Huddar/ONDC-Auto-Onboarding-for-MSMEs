@@ -1,21 +1,22 @@
 /**
  * cloudAIService.ts
  *
- * Fully self-contained AI Vision + OCR pipeline running on Node.js.
- * No Python required. Works on Render Free Tier (512 MB RAM).
+ * Complete AI Vision + OCR pipeline running 100% in Node.js.
+ * No Python. Works on Render Free Tier (512 MB RAM).
  *
- * Pipeline:
- *   1. HuggingFace DETR (facebook/detr-resnet-50)   – object detection
- *   2. HuggingFace CLIP (openai/clip-vit-base-patch32) – zero-shot category
- *   3. Tesseract.js                                   – OCR text extraction
- *   4. sharp                                          – dominant color
+ * Tiered approach:
+ *   Tier 1  – HuggingFace cloud (DETR + CLIP)    → high accuracy, needs internet
+ *   Tier 2  – TF.js local (COCO-SSD + MobileNet) → offline fallback
+ *   Always  – Tesseract.js OCR + Sharp color
+ *
+ * NEVER falls back to filenames.
  */
 
-const HF_API = 'https://router.huggingface.co/hf-inference/models';
+const HF_API = 'https://api-inference.huggingface.co/models';
 const HF_TOKEN = process.env.HF_API_TOKEN || '';
-const TIMEOUT_MS = 25000; // 25 seconds per model call
+const TIMEOUT_MS = 20_000;
 
-// ─── ONDC taxonomy ────────────────────────────────────────────────────────────
+// ─── ONDC taxonomy ──────────────────────────────────────────────────────────
 export const ONDC_CATEGORIES: Record<string, string> = {
   'Electronics & Appliances': 'nic2004:26401',
   'Fashion & Lifestyle':      'nic2004:14101',
@@ -30,7 +31,7 @@ export const ONDC_CATEGORIES: Record<string, string> = {
   'Office & Business':        'nic2004:52110',
 };
 
-// ─── CLIP candidate labels grouped by ONDC category ──────────────────────────
+// ─── CLIP candidate labels grouped by ONDC category ─────────────────────────
 export const CATEGORY_LABELS: Record<string, string[]> = {
   'Electronics & Appliances': [
     'smartphone', 'laptop', 'headphones', 'earbuds', 'television', 'smart watch',
@@ -107,10 +108,9 @@ export const CATEGORY_LABELS: Record<string, string[]> = {
   ],
 };
 
-// Flat list of all labels → category lookup
+// Label → Category lookup
 const ALL_LABELS: string[] = [];
 const LABEL_TO_CATEGORY: Record<string, string> = {};
-
 for (const [cat, labels] of Object.entries(CATEGORY_LABELS)) {
   for (const label of labels) {
     ALL_LABELS.push(label);
@@ -118,7 +118,7 @@ for (const [cat, labels] of Object.entries(CATEGORY_LABELS)) {
   }
 }
 
-// ─── Utility: fetch with timeout ─────────────────────────────────────────────
+// ─── Fetch with timeout ──────────────────────────────────────────────────────
 async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -140,49 +140,82 @@ async function runDETR(imageBuffer: Buffer): Promise<{ label: string; score: num
       { method: 'POST', headers, body: new Uint8Array(imageBuffer) },
       TIMEOUT_MS
     );
-    if (!res.ok) return [];
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.warn(`[CloudAI] DETR API ${res.status}: ${errText.substring(0, 100)}`);
+      return [];
+    }
+
     const data = await res.json() as any[];
     return (Array.isArray(data) ? data : [])
       .filter(d => d.score > 0.4)
       .map(d => ({ label: (d.label || '').toLowerCase(), score: d.score }));
-  } catch {
+  } catch (err: any) {
+    console.warn(`[CloudAI] DETR failed: ${err.message}`);
     return [];
   }
 }
 
-// ─── HuggingFace CLIP Zero-Shot Classification ────────────────────────────────
-async function runCLIP(imageBuffer: Buffer, candidateLabels: string[]): Promise<{ label: string; score: number }[]> {
-  try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (HF_TOKEN) headers['Authorization'] = `Bearer ${HF_TOKEN}`;
+// ─── HuggingFace CLIP — BATCHED to avoid free-tier limits ────────────────────
+// Sends labels in batches of 10 to stay within free-tier limits,
+// then merges all results and picks the best match.
+async function runCLIPBatched(imageBuffer: Buffer): Promise<{ label: string; score: number }[]> {
+  const BATCH_SIZE = 10;
+  const base64 = `data:image/jpeg;base64,${imageBuffer.toString('base64')}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (HF_TOKEN) headers['Authorization'] = `Bearer ${HF_TOKEN}`;
 
-    const base64 = `data:image/jpeg;base64,${imageBuffer.toString('base64')}`;
-    const res = await fetchWithTimeout(
-      `${HF_API}/openai/clip-vit-base-patch32`,
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ inputs: { image: base64, candidate_labels: candidateLabels } })
-      },
-      TIMEOUT_MS
-    );
-    if (!res.ok) return [];
-    const data = await res.json() as any;
-    const labels: string[] = data.labels || [];
-    const scores: number[] = data.scores || [];
-    return labels.map((label, i) => ({ label, score: scores[i] || 0 }))
-      .sort((a, b) => b.score - a.score);
-  } catch {
-    return [];
+  // Pick the top 3 labels from each category to keep total batches manageable
+  const priorityLabels: string[] = [];
+  for (const labels of Object.values(CATEGORY_LABELS)) {
+    priorityLabels.push(...labels.slice(0, 5));
   }
+
+  const allResults: { label: string; score: number }[] = [];
+
+  // Send batches in parallel (up to 6 concurrent)
+  const batches: string[][] = [];
+  for (let i = 0; i < priorityLabels.length; i += BATCH_SIZE) {
+    batches.push(priorityLabels.slice(i, i + BATCH_SIZE));
+  }
+
+  const batchPromises = batches.map(async (batch) => {
+    try {
+      const res = await fetchWithTimeout(
+        `${HF_API}/openai/clip-vit-base-patch32`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            inputs: base64,
+            parameters: { candidate_labels: batch },
+          }),
+        },
+        TIMEOUT_MS,
+      );
+      if (!res.ok) return [];
+      const data = await res.json() as any;
+      const labels: string[] = data.labels || [];
+      const scores: number[] = data.scores || [];
+      return labels.map((l: string, i: number) => ({ label: l, score: scores[i] || 0 }));
+    } catch {
+      return [];
+    }
+  });
+
+  const batchResults = await Promise.all(batchPromises);
+  for (const br of batchResults) allResults.push(...br);
+
+  // Sort by score descending and return top matches
+  return allResults.sort((a, b) => b.score - a.score);
 }
 
-// ─── Tesseract.js OCR (Node.js, no Python) ───────────────────────────────────
+// ─── Tesseract.js OCR ────────────────────────────────────────────────────────
 async function runOCR(imageBuffer: Buffer): Promise<string> {
   try {
     const Tesseract = await import('tesseract.js');
     const worker = await Tesseract.createWorker('eng');
-    await worker.setParameters({ tessedit_pageseg_mode: '6' as any });
     const { data: { text } } = await worker.recognize(imageBuffer);
     await worker.terminate();
     return text.trim();
@@ -192,7 +225,7 @@ async function runOCR(imageBuffer: Buffer): Promise<string> {
   }
 }
 
-// ─── Sharp: dominant color from image center ──────────────────────────────────
+// ─── Sharp: dominant color from image center ─────────────────────────────────
 async function extractDominantColor(imageBuffer: Buffer): Promise<string> {
   try {
     const sharp = (await import('sharp')).default;
@@ -200,7 +233,6 @@ async function extractDominantColor(imageBuffer: Buffer): Promise<string> {
     const w = meta.width || 200;
     const h = meta.height || 200;
 
-    // Sample the central 50% to avoid white/transparent backgrounds
     const { data } = await sharp(imageBuffer)
       .extract({
         left: Math.floor(w * 0.25),
@@ -235,30 +267,28 @@ function mapColorToName(r: number, g: number, b: number): string {
     return 'Dark Grey';
   }
 
-  // Dominant hue
-  if (r > g && r > b) {
-    if (g > 100) return 'Orange';
-    if (b > 100) return 'Pink';
-    return 'Red';
-  }
-  if (g > r && g > b) {
-    if (b > 100) return 'Cyan';
-    return 'Green';
-  }
-  if (b > r && b > g) {
-    if (r > 100) return 'Purple';
-    return 'Blue';
-  }
-  if (r > 180 && g > 160 && b < 80) return 'Yellow';
-  if (r > 150 && g > 100 && b < 60) return 'Brown';
+  // HSL-based hue detection
+  let h = 0;
+  const d = max - min;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+
+  if (h < 15 || h >= 345) return 'Red';
+  if (h < 45) return 'Orange';
+  if (h < 70) return 'Yellow';
+  if (h < 160) return 'Green';
+  if (h < 200) return 'Cyan';
+  if (h < 260) return 'Blue';
+  if (h < 290) return 'Purple';
+  if (h < 345) return 'Pink';
   return 'Multicolor';
 }
 
-// ─── Smart OCR text merger ────────────────────────────────────────────────────
+// ─── Extract brand from OCR text ─────────────────────────────────────────────
 function extractBrandFromOCR(ocrText: string): string {
   if (!ocrText || ocrText.length < 2) return '';
 
-  // Split into lines and words, pick strong title-cased words (brand names)
   const words = ocrText
     .split(/[\n\r\s,.|:;()\[\]]+/)
     .map(w => w.replace(/[^a-zA-Z0-9]/g, '').trim())
@@ -270,11 +300,21 @@ function extractBrandFromOCR(ocrText: string): string {
   const branded = words.filter(w => /^[A-Z]/.test(w));
   const candidates = branded.length > 0 ? branded : words;
 
-  // Return up to 2 meaningful tokens
-  return candidates.slice(0, 2).join(' ');
+  // Skip common non-brand words
+  const skipWords = new Set([
+    'the', 'and', 'for', 'with', 'from', 'best', 'new', 'net', 'wt',
+    'qty', 'mrp', 'price', 'made', 'india', 'use', 'pack', 'free',
+    'size', 'ingredients', 'product', 'weight', 'mfg', 'exp', 'batch',
+    'date', 'barcode', 'www', 'com', 'http', 'https',
+  ]);
+
+  const filtered = candidates.filter(w => !skipWords.has(w.toLowerCase()));
+  if (filtered.length === 0) return '';
+
+  return filtered.slice(0, 2).join(' ');
 }
 
-// ─── Main Product Analysis Pipeline ──────────────────────────────────────────
+// ─── Public Result Interface ─────────────────────────────────────────────────
 export interface ProductAnalysisResult {
   success: boolean;
   productName: string;
@@ -287,9 +327,11 @@ export interface ProductAnalysisResult {
   brand: string;
   detectedObjects: string[];
   attributes: Record<string, string>;
+  analysisMethod: string;
   error?: string;
 }
 
+// ─── Main Product Analysis Pipeline ──────────────────────────────────────────
 export async function analyzeProductImage(imageBuffer: Buffer, hint = ''): Promise<ProductAnalysisResult> {
   const defaultResult: ProductAnalysisResult = {
     success: false,
@@ -303,75 +345,104 @@ export async function analyzeProductImage(imageBuffer: Buffer, hint = ''): Promi
     brand: '',
     detectedObjects: [],
     attributes: {},
+    analysisMethod: 'none',
   };
 
   try {
-    // ── Run all three in parallel (OCR, DETR, color extraction) ──────────────
-    const [ocrText, detrObjects, color] = await Promise.all([
+    // ── STEP 1: Run OCR + Color in parallel (always works) ────────────────────
+    const [ocrText, color] = await Promise.all([
       runOCR(imageBuffer),
-      runDETR(imageBuffer),
       extractDominantColor(imageBuffer),
     ]);
 
-    console.log(`[CloudAI] DETR objects: ${detrObjects.map(d => `${d.label}(${(d.score*100).toFixed(0)}%)`).join(', ') || 'none'}`);
-    console.log(`[CloudAI] OCR text: "${ocrText.substring(0, 100)}"`);
+    const ocrBrand = extractBrandFromOCR(ocrText);
+    console.log(`[CloudAI] OCR text: "${ocrText.substring(0, 80)}"`);
+    console.log(`[CloudAI] OCR brand: "${ocrBrand}"`);
     console.log(`[CloudAI] Color: ${color}`);
 
-    // ── CLIP zero-shot over all ONDC labels ───────────────────────────────────
-    const clipResults = await runCLIP(imageBuffer, ALL_LABELS);
-    const topClip = clipResults[0];
-
-    console.log(`[CloudAI] CLIP top: "${topClip?.label}" (${((topClip?.score || 0)*100).toFixed(1)}%)`);
-
-    // ── Determine product category ────────────────────────────────────────────
-    let bestCategory = 'General';
+    // ── STEP 2: Try Cloud AI (Tier 1) ─────────────────────────────────────────
     let bestLabel = '';
+    let bestCategory = 'General';
     let bestScore = 0;
+    let detectedObjects: string[] = [];
+    let analysisMethod = 'none';
 
-    if (topClip && topClip.score > 0.10) {
-      bestLabel = topClip.label;
-      bestCategory = LABEL_TO_CATEGORY[topClip.label] || 'General';
-      bestScore = topClip.score;
-    }
+    try {
+      console.log('[CloudAI] Trying Tier 1: HuggingFace DETR + CLIP...');
+      const [detrObjects, clipResults] = await Promise.all([
+        runDETR(imageBuffer),
+        runCLIPBatched(imageBuffer),
+      ]);
 
-    // Cross-check: if DETR detected something clear, use it as a hint
-    if (detrObjects.length > 0) {
-      const detrLabel = detrObjects[0].label;
-      // Find closest ONDC match from DETR detection
-      for (const [ondcLabel, cat] of Object.entries(LABEL_TO_CATEGORY)) {
-        if (ondcLabel.includes(detrLabel) || detrLabel.includes(ondcLabel.split(' ')[0])) {
-          if (detrObjects[0].score > bestScore * 0.9) {
+      detectedObjects = detrObjects.map(d => d.label);
+      console.log(`[CloudAI] DETR: ${detrObjects.map(d => `${d.label}(${(d.score*100).toFixed(0)}%)`).join(', ') || 'none'}`);
+
+      const topClip = clipResults[0];
+      console.log(`[CloudAI] CLIP top: "${topClip?.label}" (${((topClip?.score || 0)*100).toFixed(1)}%)`);
+
+      if (topClip && topClip.score > 0.08) {
+        bestLabel = topClip.label;
+        bestCategory = LABEL_TO_CATEGORY[topClip.label] || 'General';
+        bestScore = topClip.score;
+        analysisMethod = 'HuggingFace CLIP + DETR';
+      }
+
+      // Cross-check with DETR
+      if (detrObjects.length > 0 && (!bestLabel || bestScore < 0.15)) {
+        const detrLabel = detrObjects[0].label;
+        for (const [ondcLabel, cat] of Object.entries(LABEL_TO_CATEGORY)) {
+          if (ondcLabel.includes(detrLabel) || detrLabel.includes(ondcLabel.split(' ')[0])) {
             bestLabel = ondcLabel;
             bestCategory = cat;
-            bestScore = detrObjects[0].score;
+            bestScore = Math.max(bestScore, detrObjects[0].score);
+            analysisMethod = 'HuggingFace DETR';
+            break;
           }
-          break;
         }
+      }
+    } catch (cloudErr: any) {
+      console.warn(`[CloudAI] Tier 1 cloud failed: ${cloudErr.message}`);
+    }
+
+    // ── STEP 3: If cloud failed, try Local AI (Tier 2) ────────────────────────
+    if (!bestLabel || bestScore < 0.08) {
+      try {
+        console.log('[CloudAI] Trying Tier 2: Local TF.js (COCO-SSD + MobileNet)...');
+        const { classifyImageLocally } = await import('./localAIService.js');
+        const localResult = await classifyImageLocally(imageBuffer);
+
+        if (localResult.success && localResult.productName !== 'Product') {
+          bestLabel = localResult.productName;
+          bestCategory = localResult.category || 'General';
+          bestScore = localResult.confidence || 0.6;
+          detectedObjects = localResult.detectedObjects || [];
+          analysisMethod = 'TensorFlow.js MobileNet + COCO-SSD';
+          console.log(`[CloudAI] Tier 2 result: "${bestLabel}" (${bestCategory})`);
+        }
+      } catch (localErr: any) {
+        console.warn(`[CloudAI] Tier 2 local failed: ${localErr.message}`);
       }
     }
 
-    // ── Determine product name ────────────────────────────────────────────────
-    const ocrBrand = extractBrandFromOCR(ocrText);
-
-    // If OCR found a brand name, it becomes the product prefix
+    // ── STEP 4: Build product name (NEVER use filename) ───────────────────────
     let productName = '';
-    if (ocrBrand) {
-      productName = bestLabel
-        ? `${ocrBrand} ${bestLabel.charAt(0).toUpperCase() + bestLabel.slice(1)}`
-        : ocrBrand;
+    if (ocrBrand && bestLabel) {
+      productName = `${ocrBrand} ${titleCase(bestLabel)}`;
+    } else if (ocrBrand) {
+      productName = ocrBrand;
     } else if (bestLabel) {
-      productName = bestLabel.charAt(0).toUpperCase() + bestLabel.slice(1);
-    } else if (detrObjects.length > 0) {
-      productName = detrObjects[0].label.charAt(0).toUpperCase() + detrObjects[0].label.slice(1);
+      productName = titleCase(bestLabel);
+    } else if (detectedObjects.length > 0) {
+      productName = titleCase(detectedObjects[0]);
+    } else if (hint) {
+      productName = hint;
     } else {
-      productName = hint || 'Product';
+      // Absolute last resort: describe what we know from color + OCR
+      productName = color !== 'Unknown' ? `${color} Product` : 'Product';
+      analysisMethod = 'color-only';
     }
 
-    // Title-case the product name
-    productName = productName
-      .split(' ')
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
+    productName = titleCase(productName);
 
     const taxonomyCode = ONDC_CATEGORIES[bestCategory] || 'nic2004:52110';
     const confidence = Math.min(0.97, bestScore > 0 ? 0.70 + bestScore * 0.25 : 0.5);
@@ -386,12 +457,9 @@ export async function analyzeProductImage(imageBuffer: Buffer, hint = ''): Promi
       color,
       ocrText,
       brand: ocrBrand,
-      detectedObjects: detrObjects.map(d => d.label),
-      attributes: {
-        color,
-        brand: ocrBrand,
-        detectedBy: 'CLIP + DETR + Tesseract OCR',
-      },
+      detectedObjects,
+      attributes: { color, brand: ocrBrand, detectedBy: analysisMethod },
+      analysisMethod,
     };
   } catch (err: any) {
     console.error('[CloudAI] Pipeline error:', err.message);
@@ -399,8 +467,11 @@ export async function analyzeProductImage(imageBuffer: Buffer, hint = ''): Promi
   }
 }
 
-// ─── Compatibility shim used by products.ts ───────────────────────────────────
-// products.ts still calls analyzeProductWithVision() — we map it to analyzeProductImage()
+function titleCase(s: string): string {
+  return s.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+}
+
+// ─── Compatibility shim used by products.ts ──────────────────────────────────
 export async function analyzeProductWithVision(imageBuffer: Buffer, hint = ''): Promise<any> {
   const result = await analyzeProductImage(imageBuffer, hint);
   return {
