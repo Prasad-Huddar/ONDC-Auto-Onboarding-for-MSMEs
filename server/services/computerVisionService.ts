@@ -146,7 +146,7 @@ class ComputerVisionService {
     if (!this.tfInstance) {
       try {
         console.log('Attemping to load TensorFlow.js Node backend...');
-        this.tfInstance = await import('@tensorflow/tfjs-node');
+        this.tfInstance = await import('@tensorflow/tfjs');
         await this.tfInstance.ready();
         console.log('✅ TensorFlow.js Node backend loaded');
       } catch (e: any) {

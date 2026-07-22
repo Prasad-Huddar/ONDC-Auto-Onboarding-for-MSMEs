@@ -1543,11 +1543,11 @@ export default function ProductCatalog() {
                   </div>
                   <div className="space-y-2">
                     <Label>Color</Label>
-                    <Input value={editingProduct.attributes?.color || ''} onChange={e => setEditingProduct({...editingProduct, attributes: {...(editingProduct.attributes || {}), color: e.target.value}})} />
+                    <Input value={Array.isArray(editingProduct.attributes?.color) ? editingProduct.attributes.color.join(', ') : (editingProduct.attributes?.color || '')} onChange={e => setEditingProduct({...editingProduct, attributes: {...(editingProduct.attributes || {}), color: e.target.value.split(',').map(s => s.trim())}})} />
                   </div>
                   <div className="space-y-2">
                     <Label>Size</Label>
-                    <Input value={editingProduct.attributes?.size || ''} onChange={e => setEditingProduct({...editingProduct, attributes: {...(editingProduct.attributes || {}), size: e.target.value}})} />
+                    <Input value={Array.isArray(editingProduct.attributes?.size) ? editingProduct.attributes.size.join(', ') : (editingProduct.attributes?.size || '')} onChange={e => setEditingProduct({...editingProduct, attributes: {...(editingProduct.attributes || {}), size: e.target.value.split(',').map(s => s.trim())}})} />
                   </div>
                 </div>
               </div>

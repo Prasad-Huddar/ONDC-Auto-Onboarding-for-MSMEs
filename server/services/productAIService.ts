@@ -1,4 +1,4 @@
-// import * as tf from '@tensorflow/tfjs-node'; // Static import removed checking logic
+// import * as tf from '@tensorflow/tfjs'; // Static import removed checking logic
 import { openAIService } from './openAIService.js';
 import sharp from 'sharp';
 import axios from 'axios';
@@ -48,17 +48,9 @@ class ProductAIService {
 
             // 1. Initialize Backend
             if (!this.tfInstance) {
-                try {
-                    this.tfInstance = await import('@tensorflow/tfjs-node');
-                    await this.tfInstance.ready();
-                    console.log('   ✅ TensorFlow.js Node backend loaded');
-                } catch (e: any) {
-                    console.warn('   ⚠️ Failed to load @tensorflow/tfjs-node, falling back to @tensorflow/tfjs (CPU). Error:', e.message);
-                    this.tfInstance = await import('@tensorflow/tfjs');
-                    await this.tfInstance.setBackend('cpu');
-                    await this.tfInstance.ready();
-                    console.log('   ✅ TensorFlow.js CPU backend loaded');
-                }
+                this.tfInstance = await import('@tensorflow/tfjs');
+                await this.tfInstance.ready();
+                console.log('   ✅ TensorFlow.js backend loaded');
             }
 
             // For now, we'll use a lightweight approach

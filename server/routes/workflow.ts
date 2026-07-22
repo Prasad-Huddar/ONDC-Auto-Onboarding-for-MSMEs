@@ -1,6 +1,7 @@
 // Workflow Integration Routes - API endpoints for complete workflow
 import express from 'express';
 import { workflowIntegrationService } from '../services/workflowIntegrationService.js';
+const service: any = workflowIntegrationService;
 
 const router = express.Router();
 
@@ -8,7 +9,7 @@ const router = express.Router();
 router.get('/workflow/:userId', async (req, res) => {
     try {
         const { userId } = req.params;
-        const workflowData = await workflowIntegrationService.getUserWorkflowData(userId);
+        const workflowData = await service.getUserWorkflowData(userId);
 
         res.json({
             success: true,
@@ -35,7 +36,7 @@ router.post('/workflow/bpp-config/auto-generate', async (req, res) => {
             });
         }
 
-        const bppConfig = await workflowIntegrationService.autoPopulateBPPConfig(userId);
+        const bppConfig = await service.autoPopulateBPPConfig(userId);
 
         res.json({
             success: true,
@@ -63,7 +64,7 @@ router.post('/workflow/catalog/generate', async (req, res) => {
             });
         }
 
-        const catalog = await workflowIntegrationService.generateONDCCatalog(userId);
+        const catalog = await service.generateONDCCatalog(userId);
 
         res.json({
             success: true,
@@ -91,7 +92,7 @@ router.post('/workflow/taxonomy/auto-map', async (req, res) => {
             });
         }
 
-        const mapping = await workflowIntegrationService.autoMapTaxonomy(userId, productId);
+        const mapping = await service.autoMapTaxonomy(userId, productId);
 
         res.json({
             success: true,
@@ -120,13 +121,13 @@ router.post('/workflow/taxonomy/auto-map-all', async (req, res) => {
         }
 
         // Get all products for user
-        const workflowData = await workflowIntegrationService.getUserWorkflowData(userId);
+        const workflowData = await service.getUserWorkflowData(userId);
         const products = workflowData.products || [];
 
         const mappings = [];
         for (const product of products) {
             try {
-                const mapping = await workflowIntegrationService.autoMapTaxonomy(userId, product.id);
+                const mapping = await service.autoMapTaxonomy(userId, product.id);
                 mappings.push(mapping);
             } catch (error) {
                 console.error(`Failed to map product ${product.id}:`, error);
@@ -166,10 +167,10 @@ router.post('/workflow/complete', async (req, res) => {
 
         // Step 1: Auto-populate BPP config
         try {
-            await workflowIntegrationService.updateWorkflowProgress(userId, 'bpp-config', 'in_progress');
-            const bppConfig = await workflowIntegrationService.autoPopulateBPPConfig(userId);
+            await service.updateWorkflowProgress(userId, 'bpp-config', 'in_progress');
+            const bppConfig = await service.autoPopulateBPPConfig(userId);
             results.steps.push({ step: 'bpp-config', status: 'completed', data: bppConfig });
-            await workflowIntegrationService.updateWorkflowProgress(userId, 'bpp-config', 'completed', bppConfig);
+            await service.updateWorkflowProgress(userId, 'bpp-config', 'completed', bppConfig);
         } catch (error: any) {
             results.steps.push({ step: 'bpp-config', status: 'failed', error: error.message });
             results.success = false;
@@ -177,14 +178,14 @@ router.post('/workflow/complete', async (req, res) => {
 
         // Step 2: Auto-map all products to taxonomy
         try {
-            await workflowIntegrationService.updateWorkflowProgress(userId, 'taxonomy-mapping', 'in_progress');
-            const workflowData = await workflowIntegrationService.getUserWorkflowData(userId);
+            await service.updateWorkflowProgress(userId, 'taxonomy-mapping', 'in_progress');
+            const workflowData = await service.getUserWorkflowData(userId);
             const products = workflowData.products || [];
 
             const mappings = [];
             for (const product of products) {
                 try {
-                    const mapping = await workflowIntegrationService.autoMapTaxonomy(userId, product.id);
+                    const mapping = await service.autoMapTaxonomy(userId, product.id);
                     mappings.push(mapping);
                 } catch (error) {
                     console.error(`Failed to map product ${product.id}:`, error);
@@ -192,7 +193,7 @@ router.post('/workflow/complete', async (req, res) => {
             }
 
             results.steps.push({ step: 'taxonomy-mapping', status: 'completed', data: { count: mappings.length } });
-            await workflowIntegrationService.updateWorkflowProgress(userId, 'taxonomy-mapping', 'completed', { count: mappings.length });
+            await service.updateWorkflowProgress(userId, 'taxonomy-mapping', 'completed', { count: mappings.length });
         } catch (error: any) {
             results.steps.push({ step: 'taxonomy-mapping', status: 'failed', error: error.message });
             results.success = false;
@@ -200,10 +201,10 @@ router.post('/workflow/complete', async (req, res) => {
 
         // Step 3: Generate ONDC catalog
         try {
-            await workflowIntegrationService.updateWorkflowProgress(userId, 'catalog-generation', 'in_progress');
-            const catalog = await workflowIntegrationService.generateONDCCatalog(userId);
+            await service.updateWorkflowProgress(userId, 'catalog-generation', 'in_progress');
+            const catalog = await service.generateONDCCatalog(userId);
             results.steps.push({ step: 'catalog-generation', status: 'completed', data: { productCount: catalog.providers[0].items.length } });
-            await workflowIntegrationService.updateWorkflowProgress(userId, 'catalog-generation', 'completed', catalog);
+            await service.updateWorkflowProgress(userId, 'catalog-generation', 'completed', catalog);
         } catch (error: any) {
             results.steps.push({ step: 'catalog-generation', status: 'failed', error: error.message });
             results.success = false;

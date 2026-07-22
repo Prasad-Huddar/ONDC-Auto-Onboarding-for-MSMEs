@@ -82,9 +82,7 @@ export async function processDocument(
         documentId: result.documentId || documentId,
         text: result.rawText,
         extractedFields: result.extractedFields,
-        confidence: result.confidence,
-        validationResult: result.validationResult,
-        businessInfo: result.metadata?.businessInfo
+        confidence: result.confidence
       };
     } else {
       throw new Error(result.error || "PaddleOCR processing failed");
