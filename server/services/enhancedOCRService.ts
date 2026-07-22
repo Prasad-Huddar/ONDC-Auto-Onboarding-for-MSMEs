@@ -395,9 +395,9 @@ class EnhancedOCRService {
         console.log(`   MIME type: ${mimeType}`);
 
         try {
-            console.log('[DEBUG] Writing file...');
+            // Create temp file for AI processing
+            const tempFilePath = path.join(this.tempDir, `doc_${documentId}.${this.getFileExtension(mimeType)}`);
             await fs.writeFile(tempFilePath, fileBuffer);
-            console.log('[DEBUG] File written');
 
             let rawText = '';
             let metadata: any = {
