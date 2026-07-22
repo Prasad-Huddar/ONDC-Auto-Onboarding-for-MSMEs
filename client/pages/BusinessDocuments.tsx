@@ -1133,7 +1133,9 @@ export default function BusinessDocuments() {
                       <AlertCircle className="h-4 w-4 text-red-600" />
                       <AlertTitle className="text-red-800">Processing Failed</AlertTitle>
                       <AlertDescription className="text-red-700">
-                        Unable to extract information from this document. Please try re-uploading or use a different OCR engine.
+                        {doc.progressMessage && doc.progressMessage !== 'Processing failed' 
+                          ? `Error: ${doc.progressMessage}` 
+                          : 'Unable to extract information from this document. Please try re-uploading or use a different OCR engine.'}
                       </AlertDescription>
                     </Alert>
                   </CardContent>

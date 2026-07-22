@@ -395,18 +395,19 @@ class EnhancedOCRService {
         console.log(`   MIME type: ${mimeType}`);
 
         try {
+            console.log('[DEBUG] Writing file...');
+            await fs.writeFile(tempFilePath, fileBuffer);
+            console.log('[DEBUG] File written');
+
             let rawText = '';
             let metadata: any = {
                 fileSize: fileBuffer.length
             };
-
-            // Create temp file for AI processing
-            const tempFilePath = path.join(this.tempDir, `doc_${documentId}.${this.getFileExtension(mimeType)}`);
-            await fs.writeFile(tempFilePath, fileBuffer);
-
-            // NEW: Always run PaddleOCR strategy first for maximum accuracy and layout support
-            console.log('   🔍 Running PaddleOCR (Primary Engine)...');
             let paddleFields: ExtractedField[] = [];
+
+            // Strategy 1: Fast Python OCR (PaddleOCR)
+            // Try PaddleOCR first for robust extraction
+            console.log('[DEBUG] Running Primary OCR...');
             let paddleOCRFailed = false;
             let paddleErrorMessage = '';
 
