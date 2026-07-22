@@ -34,7 +34,7 @@ export default defineConfig({
         "cors",
         "sharp",
         "tesseract.js",
-        "pdf-parse",
+        "pdf2json",
         "compromise",
         "@tensorflow/tfjs-node",
         "@tensorflow/tfjs",

@@ -429,16 +429,26 @@ class EnhancedOCRService {
                 try {
                     console.log('   📄 Searching for embedded text in PDF (Supplementary)...');
 
-                    // Use pdf-parse with correct API: pdfParse(buffer) -> { text }
-                    const pdfParseModule: any = await import('pdf-parse');
-                    const pdfParse = pdfParseModule.default || pdfParseModule;
-                    const fileBuffer = await fs.readFile(tempFilePath);
-                    const pdfData = await pdfParse(fileBuffer);
+                    // Use pdf2json which is much more robust against 'bad XRef entry' errors
+                    const PDFParser = (await import('pdf2json')).default;
+                    const pdfParser = new PDFParser(null, 1);
+                    
+                    const pdfDataText = await new Promise<string>((resolve) => {
+                        pdfParser.on('pdfParser_dataReady', () => {
+                            resolve(pdfParser.getRawTextContent());
+                        });
+                        pdfParser.on('pdfParser_dataError', (err) => {
+                            console.warn('   ⚠️ pdf2json warning:', err.parserError);
+                            // Even on error, try to get whatever text was extracted
+                            resolve(pdfParser.getRawTextContent() || '');
+                        });
+                        pdfParser.loadPDF(tempFilePath);
+                    });
 
-                    if (pdfData && pdfData.text && pdfData.text.trim().length > 10) {
+                    if (pdfDataText && pdfDataText.trim().length > 10) {
                         if (rawText) {
-                            if (pdfData.text.length > rawText.length * 1.5) {
-                                rawText = pdfData.text.trim();
+                            if (pdfDataText.length > rawText.length * 1.5) {
+                                rawText = pdfDataText.trim();
                                 console.log('   ✅ Switched to Direct PDF text (found significantly more content)');
                             } else {
                                 console.log('   ℹ️  Primary OCR text is sufficient, keeping it');
@@ -543,18 +553,23 @@ class EnhancedOCRService {
         const mimeType = tempFile.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg';
 
         if (mimeType === 'application/pdf') {
-            // Try to extract embedded text from PDF using pdf-parse
+            // Try to extract embedded text from PDF using pdf2json
             try {
-                const fileBuffer = await fs.readFile(tempFile);
-                const pdfParseModule: any = await import('pdf-parse');
-                const pdfParse = pdfParseModule.default || pdfParseModule;
-                const data = await pdfParse(fileBuffer);
-                if (data && data.text && data.text.trim().length > 20) {
-                    console.log(`   ✅ pdf-parse: extracted ${data.text.length} chars from PDF`);
-                    return { text: data.text.trim(), fields: [] };
+                const PDFParser = (await import('pdf2json')).default;
+                const pdfParser = new PDFParser(null, 1);
+                
+                const pdfDataText = await new Promise<string>((resolve) => {
+                    pdfParser.on('pdfParser_dataReady', () => resolve(pdfParser.getRawTextContent()));
+                    pdfParser.on('pdfParser_dataError', (err) => resolve(pdfParser.getRawTextContent() || ''));
+                    pdfParser.loadPDF(tempFile);
+                });
+
+                if (pdfDataText && pdfDataText.trim().length > 20) {
+                    console.log(`   ✅ pdf2json: extracted ${pdfDataText.length} chars from PDF`);
+                    return { text: pdfDataText.trim(), fields: [] };
                 }
             } catch (pdfErr: any) {
-                console.warn('   ⚠️ pdf-parse failed:', pdfErr.message);
+                console.warn('   ⚠️ pdf2json failed:', pdfErr.message);
             }
         }
 
@@ -691,7 +706,12 @@ class EnhancedOCRService {
             let bufferToProcess = fileBuffer;
             if (mimeType === 'application/pdf') {
                 console.log('   🔄 Converting PDF to image for Tesseract...');
-                bufferToProcess = await sharp(fileBuffer, { density: 300 }).jpeg().toBuffer();
+                try {
+                    bufferToProcess = await sharp(fileBuffer, { density: 300 }).jpeg().toBuffer();
+                } catch (sharpErr: any) {
+                    console.warn(`   ⚠️ sharp cannot convert PDF directly without libvips/poppler support: ${sharpErr.message}`);
+                    return ''; // We cannot OCR this PDF without image conversion
+                }
             }
 
             const Tesseract = await import('tesseract.js');
@@ -703,7 +723,8 @@ class EnhancedOCRService {
             console.log(`   ✅ Tesseract.js extracted ${cleaned.length} chars`);
             return cleaned;
         } catch (err: any) {
-            throw new Error(`Tesseract.js OCR failed: ${err.message}`);
+            console.warn(`   ⚠️ Tesseract.js OCR failed: ${err.message}`);
+            return '';
         }
     }
 
