@@ -491,7 +491,7 @@ export default function BusinessDocuments() {
               ? {
                 ...doc,
                 status: 'error',
-                progressMessage: 'Processing failed',
+                progressMessage: ocrResult.error || 'Processing failed',
                 progressStatus: 'error'
               }
               : doc
@@ -528,7 +528,7 @@ export default function BusinessDocuments() {
         console.error('OCR failed:', error);
         setDocuments(prev => prev.map(doc =>
           doc.id === documentId
-            ? { ...doc, status: 'error' }
+            ? { ...doc, status: 'error', progressMessage: error?.message || 'Unknown error' }
             : doc
         ));
         toast.error(`❌ Failed to process ${file.name}: ${error?.message || 'Unknown error'}`);
@@ -1132,8 +1132,10 @@ export default function BusinessDocuments() {
                     <Alert className="border-red-200 bg-red-50">
                       <AlertCircle className="h-4 w-4 text-red-600" />
                       <AlertTitle className="text-red-800">Processing Failed</AlertTitle>
-                      <AlertDescription className="text-red-700">
-                        Unable to extract information from this document. Please try re-uploading or use a different OCR engine.
+                      <AlertDescription className="text-red-700 font-medium">
+                        {doc.progressMessage && doc.progressMessage !== 'Processing failed' 
+                          ? doc.progressMessage 
+                          : 'Unable to extract information from this document. Please try re-uploading or use a different OCR engine.'}
                       </AlertDescription>
                     </Alert>
                   </CardContent>

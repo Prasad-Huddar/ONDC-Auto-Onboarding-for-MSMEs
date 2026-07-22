@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
 import os from 'os';
 import pdfParse from 'pdf-parse';
+import FormData from 'form-data';
+import axios from 'axios';
 
 /**
  * Robust OCR and Document Extraction using 100% Free Local Node.js Tesseract & pdf-parse
@@ -30,10 +32,29 @@ export async function processDocumentWithRealAI(
             
             // Scanned PDF Detection
             if (text.trim().length < 20) {
-                throw new Error("Scanned PDF detected. Please upload this document as an Image (JPG/PNG) for OCR processing.");
+                console.log(`[LocalAI] Scanned PDF detected. Falling back to free OCR.space API...`);
+                try {
+                    const formData = new FormData();
+                    formData.append('file', fileBuffer, { filename: 'document.pdf', contentType: 'application/pdf' });
+                    formData.append('apikey', 'helloworld');
+                    formData.append('isOverlayRequired', 'false');
+                    
+                    const res = await axios.post('https://api.ocr.space/parse/image', formData, {
+                        headers: formData.getHeaders()
+                    });
+                    
+                    if (res.data && res.data.ParsedResults && res.data.ParsedResults.length > 0) {
+                        text = res.data.ParsedResults.map((r: any) => r.ParsedText).join('\n');
+                        ocrMethod = 'OCR.space API (Free)';
+                    } else {
+                        throw new Error("OCR.space failed to extract text from this scanned PDF.");
+                    }
+                } catch (ocrError: any) {
+                    throw new Error("Scanned PDF detected. Please upload this document as an Image (JPG/PNG) for OCR processing.");
+                }
+            } else {
+                ocrMethod = 'pdf-parse Local';
             }
-            
-            ocrMethod = 'pdf-parse Local';
         } else {
             console.log(`[LocalAI] Extracting text from image using Tesseract.js...`);
             const worker = await tesseract.createWorker('eng', 1, {
