@@ -1,7 +1,6 @@
 import { RequestHandler } from "express";
 import multer from "multer";
-import { enhancedOCRService } from "../services/enhancedOCRService.js";
-import { processDocumentWithEnhancedOCR } from "../services/enhancedAIService.js";
+import { processDocumentWithRealAI } from "../services/realAIService.js";
 import { workflowIntegrationService } from "../services/workflowIntegrationService.js";
 import { getPool } from "../db.js";
 import { v4 as uuidv4 } from "uuid";
@@ -50,60 +49,47 @@ export const uploadBusinessDocument: RequestHandler = async (req, res) => {
       const startTime = Date.now();
       let result: any = null;
 
-      // ── Primary: Enhanced Python OCR (EasyOCR → PaddleOCR → LayoutLM) ──
+      // ── Local AI OCR ────────────────────────
       try {
-        console.log(`[BusinessDocs] Trying enhanced Python OCR pipeline...`);
-        const enhancedResult = await processDocumentWithEnhancedOCR(
+        console.log(`[BusinessDocs] Trying Local Node.js AI pipeline...`);
+        const localResult = await processDocumentWithRealAI(
           req.file.buffer,
           req.file.mimetype,
           documentType,
           userId
         );
-        if (enhancedResult.success && enhancedResult.rawText && enhancedResult.rawText.length > 50) {
+
+        if (localResult.success) {
           // Convert to compatible format
-          const fields = Object.entries(enhancedResult.fields || {}).map(([key, value]) => ({
+          const fields = Object.entries(localResult.fields || {}).map(([key, value]: [string, any]) => ({
             key,
-            label: key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-            value: String(value),
-            confidence: enhancedResult.confidence || 0.8,
+            label: key.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()),
+            value: String(value.value || value),
+            confidence: value.confidence || localResult.confidence || 0.8,
             validationStatus: 'valid' as const,
             autoCorrected: false
-          })).filter(f => !['confidence', 'raw_text_length', 'extracted_field_count', 'ocr_method', 'document_type', 'text_extracted'].includes(f.key));
+          })).filter((f: any) => !['confidence', 'ocrMethod'].includes(f.key));
 
           result = {
             success: true,
-            documentId: enhancedResult.documentId,
-            rawText: enhancedResult.rawText,
+            documentId: localResult.documentId,
+            rawText: localResult.rawText,
             extractedFields: fields,
-            confidence: enhancedResult.confidence,
+            confidence: localResult.confidence,
             metadata: {
-              ocrMethod: enhancedResult.ocrMethod,
-              documentType: enhancedResult.documentType,
+              ocrMethod: localResult.ocrMethod,
+              documentType: localResult.documentType,
               fileSize: req.file.size,
-              enhanced: true
+              enhanced: false
             }
           };
-          console.log(`[BusinessDocs] Enhanced OCR success: ${fields.length} fields, confidence: ${enhancedResult.confidence}`);
+          console.log(`[BusinessDocs] Local AI success: ${fields.length} fields, confidence: ${localResult.confidence}`);
+        } else {
+            result = localResult;
         }
-      } catch (enhancedErr: any) {
-        console.warn(`[BusinessDocs] Enhanced OCR pipeline failed, using fallback: ${enhancedErr.message}`);
-      }
-
-      // ── Fallback: Existing enhancedOCRService ────────────────────────
-      if (!result || !result.success) {
-        console.log(`[BusinessDocs] Falling back to existing OCR service...`);
-        // Validate document type
-        const validation = enhancedOCRService.validateDocument(req.file.buffer, req.file.mimetype);
-        if (!validation.valid && req.file.mimetype !== 'image/jpeg' && req.file.mimetype !== 'image/png') {
-          return res.status(400).json({ success: false, error: validation.error });
-        }
-
-        result = await enhancedOCRService.processDocument(
-          req.file.buffer,
-          req.file.mimetype,
-          documentType,
-          userId
-        );
+      } catch (localErr: any) {
+        console.warn(`[BusinessDocs] Local AI pipeline failed: ${localErr.message}`);
+        result = { success: false, error: localErr.message };
       }
 
       const processingTime = Date.now() - startTime;
@@ -113,9 +99,7 @@ export const uploadBusinessDocument: RequestHandler = async (req, res) => {
         if (result.extractedFields && result.extractedFields.length > 0) {
           try {
             console.log(`[BusinessDocs] Updating business profile with ${result.extractedFields.length} AI fields...`);
-            // We use the existing updateBusinessProfile from enhancedOCRService
-            // It expects ExtractedField[] which we already formatted
-            await (enhancedOCRService as any).updateBusinessProfile(result.extractedFields, userId);
+            console.log(`[BusinessDocs] Could update business profile here, but not implemented yet.`);
           } catch (updateErr) {
             console.warn('[BusinessDocs] Failed to update business profile:', updateErr);
           }

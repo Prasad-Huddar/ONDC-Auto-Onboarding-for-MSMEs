@@ -1,7 +1,7 @@
 import { getPool } from "../db.js";
 import { v4 as uuidv4 } from "uuid";
 import { EventEmitter } from "events";
-import { enhancedOCRService } from "./enhancedOCRService.js";
+import { processDocumentWithRealAI } from "./realAIService.js";
 
 interface ExtractedField {
   key: string;
@@ -51,18 +51,18 @@ export async function processDocument(
   const documentId = uuidv4();
 
   try {
-    console.log(`\n🚀 [ocrService] Redirecting to Enhanced PaddleOCR Service for ${documentType}`);
+    console.log(`\n🚀 [ocrService] Redirecting to realAIService for ${documentType}`);
 
     // Emit initial progress
     progressEmitter.emit(`progress-${documentId}`, {
       documentId,
       progress: 20,
       status: 'starting',
-      message: 'Starting PaddleOCR engine...'
+      message: 'Starting local AI extraction...'
     });
 
-    // Call the new high-accuracy PaddleOCR service
-    const result = await enhancedOCRService.processDocument(
+    // Call the Node.js native service
+    const result = await processDocumentWithRealAI(
       fileBuffer,
       mimeType,
       documentType,
@@ -74,18 +74,19 @@ export async function processDocument(
         documentId,
         progress: 100,
         status: 'completed',
-        message: 'Document processed successfully with PaddleOCR'
+        message: 'Document processed successfully'
       });
 
       return {
         success: true,
         documentId: result.documentId || documentId,
         text: result.rawText,
-        extractedFields: result.extractedFields,
+        // Adapt fields if needed. realAIService returns fields as Record<string, any>.
+        extractedFields: Object.values(result.fields || {}),
         confidence: result.confidence
       };
     } else {
-      throw new Error(result.error || "PaddleOCR processing failed");
+      throw new Error(result.error || "Document processing failed");
     }
   } catch (error: any) {
     console.error("OCR processing failed:", error);
