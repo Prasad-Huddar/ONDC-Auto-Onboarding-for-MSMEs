@@ -711,28 +711,33 @@ export async function processDocumentWithRealAI(
                     ? fileBuffer
                     : await sharp(fileBuffer).rotate().png().toBuffer();
                 const payloadMime = mimeType === 'application/pdf' ? 'application/pdf' : 'image/png';
-                const geminiRes = await fetch(
-                    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            contents: [{
-                                parts: [
-                                    { text: 'Transcribe every line of readable text from this Indian business document (GST, PAN, Udyam, FSSAI, Shop License, Bank Proof) verbatim, preserving labels and values.' },
-                                    { inline_data: { mime_type: payloadMime, data: payloadBuffer.toString('base64') } },
-                                ],
-                            }],
-                            generationConfig: { temperature: 0 },
-                        }),
-                    }
-                );
-                if (geminiRes.ok) {
-                    const gData: any = await geminiRes.json();
-                    const candidateText = gData?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('\n').trim();
-                    if (candidateText && candidateText.length >= 10) {
-                        text = candidateText;
-                        ocrMethod = 'Gemini Vision OCR Fallback';
+                for (const model of ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']) {
+                    const geminiRes = await fetch(
+                        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+                        {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{
+                                    parts: [
+                                        { text: 'Transcribe every line of readable text from this Indian business document (GST, PAN, Udyam, FSSAI, Shop License, Bank Proof) verbatim, preserving labels and values.' },
+                                        { inline_data: { mime_type: payloadMime, data: payloadBuffer.toString('base64') } },
+                                    ],
+                                }],
+                                generationConfig: { temperature: 0 },
+                            }),
+                        }
+                    );
+                    if (geminiRes.ok) {
+                        const gData: any = await geminiRes.json();
+                        const candidateText = gData?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('\n').trim();
+                        if (candidateText && candidateText.length >= 10) {
+                            text = candidateText;
+                            ocrMethod = `Gemini Vision OCR (${model})`;
+                            break;
+                        }
+                    } else if (geminiRes.status === 429) {
+                        await new Promise(r => setTimeout(r, 1200));
                     }
                 }
             } catch (geminiErr: any) {

@@ -419,24 +419,7 @@ export default function GuidedSetup() {
     }
   }, [steps, user?.id]);
 
-  // Warn user before leaving during onboarding
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      // Check if user has started any progress
-      const hasProgress = steps.some(step =>
-        step.tasks.some(task => task.completed)
-      );
-
-      if (hasProgress) {
-        e.preventDefault();
-        e.returnValue = 'You have unsaved progress in your ONDC onboarding. If you leave now, your progress will be lost. Do you want to continue?';
-        return e.returnValue;
-      }
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [steps]);
+  // No beforeunload nag — progress is auto-saved to Supabase
 
   const totalProgress = (steps.reduce((acc, step) =>
     acc + step.tasks.filter(task => task.completed).length, 0
@@ -444,7 +427,10 @@ export default function GuidedSetup() {
 
   const loadProgress = async () => {
     try {
-      const response = await fetch('/api/onboarding/progress');
+      const userId = user?.id || 'anonymous';
+      const response = await fetch('/api/onboarding/progress', {
+        headers: { 'X-User-Id': userId }
+      });
       if (response.ok) {
         const progressData = await response.json();
         if (progressData.length > 0) {
@@ -482,9 +468,10 @@ export default function GuidedSetup() {
         }
       }));
 
+      const userId = user?.id || 'anonymous';
       await fetch('/api/onboarding/progress', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-User-Id': userId },
         body: JSON.stringify({ progress: progressData })
       });
     } catch (error) {
@@ -565,7 +552,7 @@ export default function GuidedSetup() {
               <Progress value={totalProgress} className="h-3 mb-4" />
 
               {/* Step Indicators */}
-              <div className="grid grid-cols-7 gap-2 mb-4">
+              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2 mb-4">
                 {steps.map((step, index) => (
                   <button
                     key={step.id}
@@ -591,23 +578,23 @@ export default function GuidedSetup() {
                 ))}
               </div>
 
-              {/* KPI Stats */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-                <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                  <div className="text-lg font-bold text-blue-600">80%</div>
-                  <div className="text-xs text-blue-600">{t('dashboard.activityComplianceChecked')}</div>
+              {/* Real KPI Stats */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+                <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-800/40">
+                  <div className="text-sm font-medium text-blue-700 dark:text-blue-300">AI Document OCR</div>
+                  <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">PaddleOCR PP-OCRv5</div>
                 </div>
-                <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                  <div className="text-lg font-bold text-green-600">90%+</div>
-                  <div className="text-xs text-green-600">Accuracy</div>
+                <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-100 dark:border-green-800/40">
+                  <div className="text-sm font-medium text-green-700 dark:text-green-300">Vision Catalog</div>
+                  <div className="text-xs text-green-600 dark:text-green-400 mt-1">YOLOv11 + Gemini AI</div>
                 </div>
-                <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg">
-                  <div className="text-lg font-bold text-purple-600">1000+</div>
-                  <div className="text-xs text-purple-600">Products</div>
+                <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg border border-purple-100 dark:border-purple-800/40">
+                  <div className="text-sm font-medium text-purple-700 dark:text-purple-300">Compliance Audit</div>
+                  <div className="text-xs text-purple-600 dark:text-purple-400 mt-1">4-Section Auto-Fix</div>
                 </div>
-                <div className="p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg">
-                  <div className="text-lg font-bold text-orange-600">70%</div>
-                  <div className="text-xs text-orange-600">{t('nav.analytics')}</div>
+                <div className="p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg border border-orange-100 dark:border-orange-800/40">
+                  <div className="text-sm font-medium text-orange-700 dark:text-orange-300">BPP Seller App</div>
+                  <div className="text-xs text-orange-600 dark:text-orange-400 mt-1">Ed25519 + OpenAPI 3.0</div>
                 </div>
               </div>
             </CardContent>

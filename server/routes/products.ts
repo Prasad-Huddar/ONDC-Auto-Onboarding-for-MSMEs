@@ -591,18 +591,23 @@ export const generateProducts: RequestHandler = async (req, res) => {
         } else {
           try {
             const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
-            const [vRes, ocrRes] = await Promise.all([
-              analyzeProductWithVision(image.buffer, hasRealDescription ? descLine : ""),
-              processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
-            ]);
+            const vRes = await analyzeProductWithVision(image.buffer, hasRealDescription ? descLine : "");
             visionResult = vRes;
-            if (ocrRes?.success && ocrRes.rawText) {
-              const candidate = extractBrandCandidate(ocrRes.rawText, visionResult.productName || '');
-              if (candidate && !productBrand) productBrand = candidate;
+            if (!productBrand && visionResult?.attributes?.brand) {
+              productBrand = String(visionResult.attributes.brand);
+            }
+            if (!productBrand && !visionResult?.engines?.includes('cloud-vision')) {
+              const ocrRes = await processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE');
+              if (ocrRes?.success && ocrRes.rawText) {
+                const candidate = extractBrandCandidate(ocrRes.rawText, visionResult.productName || '');
+                if (candidate) productBrand = candidate;
+              }
             }
             visionAISuccess = !!visionResult.success;
             if (visionResult.engines?.length) {
-              aiMethod = `YOLOv11 (${visionResult.engines.join(' + ')})`;
+              aiMethod = visionResult.engines.includes('yolov11')
+                ? `YOLOv11 (${visionResult.engines.join(' + ')})`
+                : `AI Vision (${visionResult.engines.join(' + ')})`;
             }
           } catch (pyError: any) {
             console.log(`   ⚠️ Vision AI unavailable: ${pyError.message}`);
@@ -615,7 +620,22 @@ export const generateProducts: RequestHandler = async (req, res) => {
           const visionCat = visionResult.category && visionResult.category !== 'General' ? visionResult.category : '';
           const visionConf = visionResult.confidence || 0;
 
-          if (!hasRealDescription && visionResult.productName) {
+          if (!hasRealDescription) {
+            // Priority: vision product name > detected objects > category-based fallback > filename
+            if (visionResult.productName) {
+              productName = visionResult.productName;
+            } else if (visionResult.detectedObjects?.length) {
+              const colorPrefix = visionResult.primaryColor?.name ? `${visionResult.primaryColor.name} ` : '';
+              productName = `${colorPrefix}${visionResult.detectedObjects[0]}`.trim();
+            } else if (visionResult.attributes?.detection) {
+              const colorPrefix = visionResult.primaryColor?.name ? `${visionResult.primaryColor.name} ` : '';
+              productName = `${colorPrefix}${visionResult.attributes.detection}`.trim();
+            } else if (visionCat && visionCat !== 'General') {
+              const colorPrefix = visionResult.primaryColor?.name ? `${visionResult.primaryColor.name} ` : '';
+              productName = `${colorPrefix}${visionResult.subcategory || visionCat} Product`.trim();
+            }
+          } else if (visionResult.productName && productName === `Product ${i + 1}`) {
+            // Even with description, prefer vision name over default "Product N"
             productName = visionResult.productName;
           }
           if (visionCat && (!hasRealDescription || category === 'General' || visionConf >= 0.65)) {
@@ -629,8 +649,12 @@ export const generateProducts: RequestHandler = async (req, res) => {
           productColorHex = visionResult.primaryColor?.hex || visionResult.attributes?.colorHex || visionResult.dominantColors?.[0] || '';
           productColorPalette = visionResult.colorPalette || [];
         } else if (!hasRealDescription) {
-          const filenameName = imageName.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' ');
-          productName = filenameName.charAt(0).toUpperCase() + filenameName.slice(1);
+          const rawBase = imageName.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+          const isGenericName = /^(images?|img|photo|pic|whatsapp[\s_-]*image|screenshot|download|file|dsc|pxl|cam|scan|untitled)[\s_\-()0-9]*$/i.test(rawBase);
+          const colorPrefix = visionResult?.primaryColor?.name ? `${visionResult.primaryColor.name} ` : '';
+          productName = isGenericName || !rawBase
+            ? `${colorPrefix}Retail Product`.trim()
+            : rawBase.charAt(0).toUpperCase() + rawBase.slice(1);
           const fc = classifyWithConfidence(productName, '');
           category = fc.category;
           productConfidence = fc.confidence;
@@ -922,14 +946,15 @@ export const analyzeBatchImages: RequestHandler = async (req, res) => {
 
         try {
           const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
-          const [visionResult, ocrResult] = await Promise.all([
-            analyzeProductWithVision(image.buffer, ""),
-            processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
-          ]);
+          const visionResult = await analyzeProductWithVision(image.buffer, "");
 
           if (visionResult && visionResult.success) {
             detectedName = visionResult.productName || "";
-            detectedBrand = extractBrandCandidate(ocrResult?.rawText || '', detectedName);
+            detectedBrand = visionResult.attributes?.brand || "";
+            if (!detectedBrand && !visionResult.engines?.includes('cloud-vision')) {
+              const ocrResult = await processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE');
+              detectedBrand = extractBrandCandidate(ocrResult?.rawText || '', detectedName);
+            }
             detectedColor = visionResult.primaryColor?.name || visionResult.attributes?.color || "";
             detectedColorHex = visionResult.primaryColor?.hex || visionResult.attributes?.colorHex || "";
             colorPalette = visionResult.colorPalette || [];
@@ -949,12 +974,22 @@ export const analyzeBatchImages: RequestHandler = async (req, res) => {
             }
           }
         } catch (e: any) {
-          console.warn(`YOLOv11 Vision failed for image ${i + 1}:`, e.message);
+          console.warn(`Vision analysis failed for image ${i + 1}:`, e.message);
         }
 
         if (!detectedName) {
-          const filenameName = image.originalname.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' ');
-          detectedName = filenameName.charAt(0).toUpperCase() + filenameName.slice(1);
+          const rawBase = image.originalname.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+          const isGenericName = /^(images?|img|photo|pic|whatsapp[\s_-]*image|screenshot|download|file|dsc|pxl|cam|scan|untitled)[\s_\-()0-9]*$/i.test(rawBase);
+          const fallbackLabel = detectedObjects[0]
+            || (subcategory && subcategory !== 'General' ? subcategory : '')
+            || (category && category !== 'General' ? category : '');
+          if (fallbackLabel) {
+            detectedName = `${detectedColor ? detectedColor + ' ' : ''}${fallbackLabel}`.trim();
+          } else if (!isGenericName && rawBase) {
+            detectedName = rawBase.charAt(0).toUpperCase() + rawBase.slice(1);
+          } else {
+            detectedName = `${detectedColor ? detectedColor + ' ' : ''}Retail Product ${i + 1}`.trim();
+          }
         }
 
         const item = {

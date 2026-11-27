@@ -1163,8 +1163,13 @@ export default function ProductCatalog() {
                                   placeholder="Product Name"
                                 />
                                 {item.confidence != null && item.confidence > 0 && (
-                                  <Badge className="bg-purple-100 text-purple-800 text-xs">
-                                    YOLOv11 {Math.round(item.confidence * 100)}%
+                                  <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200 border border-purple-200 dark:border-purple-800 text-xs font-medium">
+                                    {item.engines?.includes('yolov11')
+                                      ? 'YOLOv11'
+                                      : item.engines?.includes('cloud-vision')
+                                        ? 'Vision AI'
+                                        : 'Object AI'}{' '}
+                                    {Math.round(item.confidence * 100)}%
                                   </Badge>
                                 )}
                               </div>

@@ -178,13 +178,13 @@ def load_font(size, bold=False):
     return ImageFont.load_default()
 
 
-FONT_BADGE = load_font(18, bold=True)
-FONT_TITLE = load_font(42, bold=True)
-FONT_SUB = load_font(22, bold=False)
-FONT_NODE_T = load_font(22, bold=True)
-FONT_NODE_S = load_font(16, bold=False)
-FONT_BULLET = load_font(21, bold=False)
-FONT_FOOTER = load_font(16, bold=False)
+FONT_BADGE = load_font(17, bold=False)
+FONT_TITLE = load_font(40, bold=False)
+FONT_SUB = load_font(21, bold=False)
+FONT_NODE_T = load_font(21, bold=False)
+FONT_NODE_S = load_font(15, bold=False)
+FONT_BULLET = load_font(20, bold=False)
+FONT_FOOTER = load_font(15, bold=False)
 
 
 def wav_duration(path, fallback):

@@ -259,7 +259,7 @@ export default function HowItWorks() {
           <motion.h1
             initial={{ opacity: 0, y: -15 }}
             animate={{ opacity: 1, y: 0 }}
-            className="text-3xl md:text-5xl font-extrabold mb-4 text-transparent bg-clip-text bg-gradient-to-r from-purple-700 to-indigo-600 dark:from-purple-400 dark:to-indigo-300"
+            className="text-3xl md:text-4xl font-semibold mb-4 text-transparent bg-clip-text bg-gradient-to-r from-purple-700 to-indigo-600 dark:from-purple-400 dark:to-indigo-300"
           >
             Working Video & Architecture Flow (with Voice)
           </motion.h1>
@@ -326,8 +326,8 @@ export default function HowItWorks() {
             {/* Animated Stage Screen */}
             <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-[#0e152b] to-slate-900 border border-slate-800 p-6 md:p-8">
               <div className="mb-6">
-                <h2 className="text-2xl md:text-3xl font-bold text-white">{currentChapter.title}</h2>
-                <p className="text-slate-400 mt-1">{currentChapter.subtitle}</p>
+                <h2 className="text-xl md:text-2xl font-semibold text-white leading-snug">{currentChapter.title}</h2>
+                <p className="text-slate-400 mt-1 text-sm font-normal">{currentChapter.subtitle}</p>
               </div>
 
               {/* 4-Node Animated Pipeline */}
@@ -358,8 +358,8 @@ export default function HowItWorks() {
                           <ArrowRight className="hidden lg:block h-4 w-4 text-slate-500" />
                         )}
                       </div>
-                      <div className="font-semibold text-white">{nodeTitle}</div>
-                      <div className="text-xs text-slate-300 mt-0.5">{nodeSub}</div>
+                      <div className="font-medium text-white text-sm leading-snug">{nodeTitle}</div>
+                      <div className="text-xs text-slate-400 mt-0.5 font-normal">{nodeSub}</div>
                     </div>
                   );
                 })}
@@ -512,7 +512,7 @@ export default function HowItWorks() {
                       <Badge variant="secondary">{mod.stage}</Badge>
                       <mod.icon className="h-4 w-4 text-purple-600" />
                     </div>
-                    <h4 className="font-bold text-gray-900 dark:text-white">{mod.title}</h4>
+                    <h4 className="font-semibold text-gray-900 dark:text-white">{mod.title}</h4>
                     <div className="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-1">{mod.engine}</div>
                     <p className="text-xs text-gray-600 dark:text-gray-400 mt-2 leading-relaxed">{mod.desc}</p>
                   </div>
@@ -543,7 +543,7 @@ export default function HowItWorks() {
                 <Badge variant="outline">Step {idx + 1}</Badge>
               </div>
               <div className="flex-1">
-                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">{step.title}</h3>
+                <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-2">{step.title}</h3>
                 <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">{step.desc}</p>
               </div>
             </motion.div>

@@ -19,7 +19,7 @@ export interface Detection {
     class: string;
     confidence: number;
     bbox: { x1: number; y1: number; x2: number; y2: number; width: number; height: number };
-    source: 'yolov11' | 'yolov11-cls' | 'yolov8' | 'coco-ssd' | 'mobilenet';
+    source: 'yolov11' | 'yolov11-cls' | 'yolov8' | 'coco-ssd' | 'mobilenet' | 'cloud-vision';
     color?: string;
     colorHex?: string;
 }
@@ -61,7 +61,11 @@ const COCO_TO_CATEGORY: Record<string, { category: string; subcategory: string; 
     cake: { category: 'Food & Beverages', subcategory: 'Bakery', nic: 'nic2004:55201', domain: 'ONDC:RET11' },
     sandwich: { category: 'Food & Beverages', subcategory: 'Ready to Eat', nic: 'nic2004:55201', domain: 'ONDC:RET11' },
 
-    // Home & Garden / Kitchen
+    // Home & Garden / Kitchen / Cleaning / Tools
+    broom: { category: 'Home & Garden', subcategory: 'Cleaning Supplies', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
+    mop: { category: 'Home & Garden', subcategory: 'Cleaning Supplies', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
+    bucket: { category: 'Home & Garden', subcategory: 'Utility & Storage', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
+    masher: { category: 'Home & Garden', subcategory: 'Kitchen Tools', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
     bottle: { category: 'Home & Garden', subcategory: 'Drinkware', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
     'wine glass': { category: 'Home & Garden', subcategory: 'Drinkware', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
     cup: { category: 'Home & Garden', subcategory: 'Drinkware', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
@@ -82,6 +86,11 @@ const COCO_TO_CATEGORY: Record<string, { category: string; subcategory: string; 
     clock: { category: 'Home & Garden', subcategory: 'Home Decor', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
 
     // Electronics & Appliances
+    headphones: { category: 'Electronics & Appliances', subcategory: 'Audio & Video', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
+    headset: { category: 'Electronics & Appliances', subcategory: 'Audio & Video', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
+    earphones: { category: 'Electronics & Appliances', subcategory: 'Audio & Video', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
+    charger: { category: 'Electronics & Appliances', subcategory: 'Mobile Accessories', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
+    'power adapter': { category: 'Electronics & Appliances', subcategory: 'Mobile Accessories', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
     tv: { category: 'Electronics & Appliances', subcategory: 'Television', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
     laptop: { category: 'Electronics & Appliances', subcategory: 'Computers', nic: 'nic2004:30010', domain: 'ONDC:RET14' },
     mouse: { category: 'Electronics & Appliances', subcategory: 'Computer Accessories', nic: 'nic2004:30010', domain: 'ONDC:RET14' },
@@ -124,23 +133,24 @@ const COCO_TO_CATEGORY: Record<string, { category: string; subcategory: string; 
 
 const IMAGENET_RULES: Array<{ match: RegExp; category: string; subcategory: string; nic: string; domain: string }> = [
     { match: /\b(t-?shirt|jersey|polo|sweater|sweatshirt|hoodie|blazer|coat|raincoat|trench|suit|gown|kimono|poncho|cape|vest|trousers|jean|shorts|miniskirt|overskirt|brassiere|swimwear|bikini|leotard|hosiery|pajama|cardigan|sari|kurta|shirt|apparel|maillot)\b/i, category: 'Fashion & Lifestyle', subcategory: 'Apparel', nic: 'nic2004:14101', domain: 'ONDC:RET12' },
-    { match: /\b(sandal|boot|shoe|loafer|heel|clog|oxford|sneaker|footwear|running shoe)\b/i, category: 'Fashion & Lifestyle', subcategory: 'Footwear', nic: 'nic2004:14103', domain: 'ONDC:RET12' },
+    { match: /\b(sandal|slipper|flip[\s-]?flop|slide|boot|shoe|loafer|heel|clog|oxford|sneaker|trainer|footwear|running shoe|moccasin)\b/i, category: 'Fashion & Lifestyle', subcategory: 'Footwear', nic: 'nic2004:14103', domain: 'ONDC:RET12' },
     { match: /\b(purse|handbag|suitcase|wallet|briefcase|backpack|bag|mailbag)\b/i, category: 'Fashion & Lifestyle', subcategory: 'Bags & Luggage', nic: 'nic2004:14102', domain: 'ONDC:RET12' },
     { match: /\b(wristwatch|digital watch|analog clock|wall clock|stopwatch|sunglass|eyeglass|spectacle|necklace|ring|bracelet|earring|brooch|bow tie|necktie)\b/i, category: 'Fashion & Lifestyle', subcategory: 'Accessories', nic: 'nic2004:14104', domain: 'ONDC:RET12' },
     { match: /\b(laptop|notebook|desktop computer|computer keyboard|keyboard|computer mouse|mouse|monitor|printer|scanner|hard disc|modem|router)\b/i, category: 'Electronics & Appliances', subcategory: 'Computers', nic: 'nic2004:30010', domain: 'ONDC:RET14' },
-    { match: /\b(cellphone|cellular telephone|smartphone|iphone|handset|ipod)\b/i, category: 'Electronics & Appliances', subcategory: 'Mobiles', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
-    { match: /\b(television|screen|camera|reflex camera|polaroid|webcam|speaker|loudspeaker|microphone|amplifier|radio|headphone|earphone|earbud|cassette|cd player)\b/i, category: 'Electronics & Appliances', subcategory: 'Audio & Video', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
+    { match: /\b(cellphone|cellular telephone|smartphone|iphone|handset|ipod|charger|power adapter|ac adapter|usb|power bank|cable|plug)\b/i, category: 'Electronics & Appliances', subcategory: 'Mobiles & Accessories', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
+    { match: /\b(television|screen|camera|reflex camera|polaroid|webcam|speaker|loudspeaker|microphone|amplifier|radio|headphone|headset|earphone|earbud|cassette|cd player)\b/i, category: 'Electronics & Appliances', subcategory: 'Audio & Video', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
     { match: /\b(fridge|refrigerator|freezer|microwave|oven|stove|toaster|blender|mixer|coffeepot|espresso maker|dishwasher|washing machine|iron|vacuum|space heater|electric fan|hair drier|waffle iron)\b/i, category: 'Electronics & Appliances', subcategory: 'Home Appliances', nic: 'nic2004:29301', domain: 'ONDC:RET15' },
     { match: /\b(banana|apple|orange|lemon|strawberry|pineapple|fig|grape|pomegranate|mango|coconut|peach|pear|plum)\b/i, category: 'Food & Beverages', subcategory: 'Fruits', nic: 'nic2004:55201', domain: 'ONDC:RET10' },
     { match: /\b(broccoli|cauliflower|cucumber|bell pepper|cabbage|potato|tomato|carrot|onion|garlic|mushroom|zucchini)\b/i, category: 'Food & Beverages', subcategory: 'Vegetables', nic: 'nic2004:55201', domain: 'ONDC:RET10' },
     { match: /\b(pizza|cheeseburger|hotdog|burrito|sandwich|hamburger|bagel|bread|pretzel|ice cream|ice lolly|chocolate|cupcake|cake|biscuit|cookie)\b/i, category: 'Food & Beverages', subcategory: 'Packaged & Bakery Food', nic: 'nic2004:55201', domain: 'ONDC:RET11' },
     { match: /\b(wine bottle|beer bottle|water bottle|pop bottle|soda bottle|beer glass|wine glass|cup|coffee mug|mug|teapot|coffeepot|pitcher|water jug|flask)\b/i, category: 'Home & Garden', subcategory: 'Drinkware', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
-    { match: /\b(bowl|plate|tray|saucepan|frying pan|skillet|caldron|wok|pot|jar|ladle|spatula|fork|knife|spoon)\b/i, category: 'Home & Garden', subcategory: 'Cookware & Tableware', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
+    { match: /\b(broom|whisk broom|mop|swab|dustpan|bucket|pail|tub|sponge|duster)\b/i, category: 'Home & Garden', subcategory: 'Cleaning & Utility', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
+    { match: /\b(bowl|plate|tray|saucepan|frying pan|skillet|caldron|wok|pot|jar|ladle|spatula|masher|whisk|peeler|strainer|colander|tongs|grater|fork|knife|spoon)\b/i, category: 'Home & Garden', subcategory: 'Cookware & Kitchen Tools', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
     { match: /\b(chair|sofa|couch|desk|dining table|wardrobe|bookcase|cabinet|bed|pillow|cushion|blanket|quilt|lamp|table lamp|vase|flowerpot)\b/i, category: 'Home & Garden', subcategory: 'Furniture & Decor', nic: 'nic2004:46411', domain: 'ONDC:RET16' },
     { match: /\b(bicycle|mountain bike|tennis ball|soccer ball|basketball|volleyball|tennis racket|golf ball|baseball|skateboard|dumbbell|barbell)\b/i, category: 'Sports & Fitness', subcategory: 'Sports Equipment', nic: 'nic2004:32301', domain: 'ONDC:RET12' },
     { match: /\b(book|book jacket|notebook|binder|envelope|fountain pen|ballpoint)\b/i, category: 'Books & Media', subcategory: 'Books & Stationery', nic: 'nic2004:58111', domain: 'ONDC:RET16' },
     { match: /\b(teddy|teddy bear|doll|jigsaw puzzle|balloon|toy)\b/i, category: 'Toys & Games', subcategory: 'Toys', nic: 'nic2004:32401', domain: 'ONDC:RET16' },
-    { match: /\b(perfume|lotion|face powder|lipstick|soap dispenser|sunscreen|shampoo|toothbrush|pill bottle|medicine)\b/i, category: 'Health & Personal Care', subcategory: 'Personal Care', nic: 'nic2004:20221', domain: 'ONDC:RET13' },
+    { match: /\b(perfume|lotion|serum|face powder|lipstick|makeup|cosmetic|makeup brush|paintbrush|blush brush|hairbrush|comb|soap dispenser|sunscreen|shampoo|toothbrush|pill bottle|medicine)\b/i, category: 'Health & Personal Care', subcategory: 'Personal Care & Beauty', nic: 'nic2004:20221', domain: 'ONDC:RET13' },
     { match: /\b(car|minivan|pickup|motorcycle|scooter|helmet|car wheel|tire)\b/i, category: 'Automotive', subcategory: 'Automotive', nic: 'nic2004:29301', domain: 'ONDC:RET14' },
 ];
 
@@ -367,31 +377,44 @@ async function runMobilenet(imageBuffer: Buffer): Promise<Detection[]> {
 
 async function extractDominantColorsFallback(imageBuffer: Buffer): Promise<ColorSwatch[]> {
     try {
+        const size = 64;
         const raw = await sharp(imageBuffer)
-            .resize(48, 48, { fit: 'cover' })
+            .resize(size, size, { fit: 'cover' })
             .removeAlpha()
             .raw()
             .toBuffer();
 
+        // Sample the 4 corners to learn studio background color (if solid/uniform)
+        const cornerOffsets = [0, (size - 1) * 3, (size * (size - 1)) * 3, (size * size - 1) * 3];
+        const cornerRgb = cornerOffsets.map(o => [raw[o], raw[o + 1], raw[o + 2]]);
+        const bgNearWhite = cornerRgb.every(([r, g, b]) => r > 235 && g > 235 && b > 235);
+
         const buckets = new Map<number, { count: number; r: number; g: number; b: number }>();
+        let considered = 0;
 
-        for (let i = 0; i < raw.length; i += 3) {
-            const r = raw[i], g = raw[i + 1], b = raw[i + 2];
-            const max = Math.max(r, g, b), min = Math.min(r, g, b);
-            if (max > 238 && max - min < 12) continue;
+        // Focus primarily on the center 76% ROI where the product sits
+        const margin = Math.floor(size * 0.12);
+        for (let y = margin; y < size - margin; y++) {
+            for (let x = margin; x < size - margin; x++) {
+                const i = (y * size + x) * 3;
+                const r = raw[i], g = raw[i + 1], b = raw[i + 2];
+                const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                if (bgNearWhite && max > 240 && max - min < 12) continue;
 
-            const key = (Math.round(r / 32) << 16) | (Math.round(g / 32) << 8) | Math.round(b / 32);
-            const existing = buckets.get(key);
-            if (existing) {
-                existing.count++; existing.r += r; existing.g += g; existing.b += b;
-            } else {
-                buckets.set(key, { count: 1, r, g, b });
+                considered++;
+                const key = (Math.round(r / 32) << 16) | (Math.round(g / 32) << 8) | Math.round(b / 32);
+                const existing = buckets.get(key);
+                if (existing) {
+                    existing.count++; existing.r += r; existing.g += g; existing.b += b;
+                } else {
+                    buckets.set(key, { count: 1, r, g, b });
+                }
             }
         }
 
-        const total = raw.length / 3;
-        return [...buckets.values()]
-            .filter(c => c.count / total >= 0.02)
+        const denom = Math.max(1, considered);
+        const swatches = [...buckets.values()]
+            .filter(c => c.count / denom >= 0.025)
             .sort((a, b) => b.count - a.count)
             .slice(0, 4)
             .map(c => {
@@ -402,9 +425,14 @@ async function extractDominantColorsFallback(imageBuffer: Buffer): Promise<Color
                 return {
                     name: colorName(hex),
                     hex,
-                    percentage: Math.round((c.count / total) * 1000) / 10,
+                    percentage: Math.round((c.count / denom) * 1000) / 10,
                 };
             });
+
+        if (swatches.length === 0 && bgNearWhite) {
+            return [{ name: 'White', hex: '#f8fafc', percentage: 100 }];
+        }
+        return swatches;
     } catch {
         return [];
     }
@@ -450,41 +478,98 @@ export function colorName(hex: string): string {
     return 'Grey';
 }
 
+const NAMED_COLOR_HEX: Record<string, string> = {
+    black: '#111827', white: '#f8fafc', silver: '#cbd5e1', grey: '#9ca3af', gray: '#9ca3af',
+    charcoal: '#374151', red: '#dc2626', maroon: '#7f1d1d', blue: '#2563eb', navy: '#1e3a8a',
+    sky: '#38bdf8', green: '#16a34a', olive: '#65a30d', yellow: '#eab308', gold: '#d97706',
+    orange: '#ea580c', brown: '#92400e', beige: '#d6d3d1', cream: '#fef3c7', pink: '#ec4899',
+    purple: '#7c3aed', violet: '#6d28d9', teal: '#0d9488',
+};
+
+const COCO_SUSPICIOUS_FOR_RETAIL = new Set([
+    'scissors', 'vase', 'cup', 'toothbrush', 'remote', 'frisbee', 'knife', 'fork', 'tie',
+]);
+
 async function runCloudVisionFallback(
     imageBuffer: Buffer,
     textDescription: string
-): Promise<{ detections: Detection[]; classification: Array<{ class: string; confidence: number }>; imageSize?: { width: number; height: number } } | null> {
+): Promise<{
+    detections: Detection[];
+    classification: Array<{ class: string; confidence: number }>;
+    imageSize?: { width: number; height: number };
+    productName?: string;
+    category?: string;
+    subcategory?: string;
+    brand?: string;
+    primaryColorName?: string;
+    modelUsed?: string;
+} | null> {
     try {
         const meta = await sharp(imageBuffer).metadata();
         const imgW = meta.width || 640;
         const imgH = meta.height || 640;
         const resized = await sharp(imageBuffer).rotate().resize({ width: 768, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
         const b64 = resized.toString('base64');
-        const prompt = `Identify the retail product(s) in this image${textDescription ? ` (hint: "${textDescription}")` : ''}. Return strict JSON with schema: {"objects":[{"label":"short product name","confidence":0.92,"bbox_norm":[ymin,xmin,ymax,xmax]}],"category_label":"specific retail item label"} where bbox_norm coordinates are 0..1000 integers.`;
+        const prompt = `Analyze this retail product image${textDescription ? ` (seller hint: "${textDescription}")` : ''} for an Indian ONDC e-commerce catalog.
+Return ONLY valid JSON matching this schema:
+{
+  "product_name": "concise specific retail product title (e.g. 'Wireless Over-Ear Headphones', 'Plastic Floor Broom', 'Stainless Steel Potato Masher', 'Blue Plastic Utility Bucket', 'Black Slide Sandals', 'White Sports Sneakers', 'Dual-Port USB Wall Charger', 'Makeup Blending Brush')",
+  "brand": "visible brand name or empty string",
+  "category": "exact match from: Fashion & Lifestyle | Electronics & Appliances | Food & Beverages | Health & Personal Care | Home & Garden | Sports & Fitness | Books & Media | Toys & Games | Automotive | Office & Business | Pet Supplies",
+  "subcategory": "specific retail subcategory (2-3 words)",
+  "primary_color": "main product color name (e.g. Black, Blue, White, Silver, Brown, Red)",
+  "objects": [{ "label": "specific object name", "confidence": 0.94, "bbox_norm": [ymin, xmin, ymax, xmax] }]
+}
+Rules: bbox_norm values must be integers 0..1000. Never guess 'Scissors' for headphones or 'Cup' for a utility bucket.`;
 
         let parsed: any = null;
+        let modelUsed = 'cloud-vision';
 
         if (process.env.GEMINI_API_KEY) {
-            const resp = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{
-                            parts: [
-                                { text: prompt },
-                                { inline_data: { mime_type: 'image/jpeg', data: b64 } },
-                            ],
-                        }],
-                        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-                    }),
+            // Model cascade: use confirmed-working models only (gemini-2.5-flash=404, gemini-flash-latest=503, gemini-3.8-flash=timeout)
+            const models = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+            for (const model of models) {
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    const resp = await fetch(
+                        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+                        {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{
+                                    parts: [
+                                        { text: prompt },
+                                        { inline_data: { mime_type: 'image/jpeg', data: b64 } },
+                                    ],
+                                }],
+                                generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+                            }),
+                        }
+                    );
+                    if (resp.ok) {
+                        const gJson: any = await resp.json();
+                        const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                        if (rawText) {
+                            try {
+                                parsed = JSON.parse(rawText);
+                                modelUsed = model;
+                            } catch {
+                                const m = rawText.match(/\{[\s\S]*\}/);
+                                if (m) {
+                                    parsed = JSON.parse(m[0]);
+                                    modelUsed = model;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    if (resp.status === 429 && attempt === 0) {
+                        await new Promise(r => setTimeout(r, 1200));
+                        continue;
+                    }
+                    break;
                 }
-            );
-            if (resp.ok) {
-                const gJson: any = await resp.json();
-                const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                if (rawText) parsed = JSON.parse(rawText);
+                if (parsed) break;
             }
         }
 
@@ -511,12 +596,16 @@ async function runCloudVisionFallback(
             if (resp.ok) {
                 const oJson: any = await resp.json();
                 const content = oJson?.choices?.[0]?.message?.content || '';
-                if (content) parsed = JSON.parse(content);
+                if (content) {
+                    parsed = JSON.parse(content);
+                    modelUsed = 'gpt-4o-mini';
+                }
             }
         }
 
         if (!parsed) return null;
 
+        const productName = String(parsed.product_name || parsed.category_label || '').trim();
         const objs = Array.isArray(parsed.objects) ? parsed.objects : [];
         const detections: Detection[] = objs.map((o: any) => {
             const box = Array.isArray(o.bbox_norm) && o.bbox_norm.length === 4 ? o.bbox_norm : [120, 120, 880, 880];
@@ -525,20 +614,47 @@ async function runCloudVisionFallback(
             const y2 = Math.min(imgH, Math.round((Number(box[2]) / 1000) * imgH));
             const x2 = Math.min(imgW, Math.round((Number(box[3]) / 1000) * imgW));
             return {
-                class: String(o.label || parsed.category_label || 'retail product'),
-                confidence: Math.min(0.99, Math.max(0.5, Number(o.confidence) || 0.85)),
+                class: String(o.label || productName || 'retail product'),
+                confidence: Math.min(0.98, Math.max(0.75, Number(o.confidence) || 0.9)),
                 bbox: { x1, y1, x2, y2, width: Math.max(10, x2 - x1), height: Math.max(10, y2 - y1) },
-                source: 'yolov11' as const,
+                source: 'cloud-vision' as const,
+                color: parsed.primary_color ? String(parsed.primary_color) : undefined,
             };
         });
+        if (detections.length === 0 && productName) {
+            detections.push({
+                class: productName,
+                confidence: 0.9,
+                bbox: {
+                    x1: Math.round(imgW * 0.1),
+                    y1: Math.round(imgH * 0.1),
+                    x2: Math.round(imgW * 0.9),
+                    y2: Math.round(imgH * 0.9),
+                    width: Math.round(imgW * 0.8),
+                    height: Math.round(imgH * 0.8),
+                },
+                source: 'cloud-vision',
+                color: parsed.primary_color ? String(parsed.primary_color) : undefined,
+            });
+        }
         const classification: Array<{ class: string; confidence: number }> = [];
-        if (parsed.category_label) {
-            classification.push({ class: String(parsed.category_label), confidence: 0.9 });
+        if (productName) {
+            classification.push({ class: productName, confidence: 0.92 });
         }
         for (const d of detections) {
             classification.push({ class: d.class, confidence: d.confidence });
         }
-        return { detections, classification, imageSize: { width: imgW, height: imgH } };
+        return {
+            detections,
+            classification,
+            imageSize: { width: imgW, height: imgH },
+            productName: productName || undefined,
+            category: parsed.category ? String(parsed.category).trim() : undefined,
+            subcategory: parsed.subcategory ? String(parsed.subcategory).trim() : undefined,
+            brand: parsed.brand ? String(parsed.brand).trim() : undefined,
+            primaryColorName: parsed.primary_color ? String(parsed.primary_color).trim() : undefined,
+            modelUsed,
+        };
     } catch {
         return null;
     }
@@ -568,6 +684,13 @@ export async function analyzeProductImage(
     let colorPalette: ColorSwatch[] = [];
     let classificationTop5: Array<{ class: string; confidence: number }> = [];
     let imageSize: { width: number; height: number } | undefined;
+    let cloudMeta: {
+        productName?: string;
+        category?: string;
+        subcategory?: string;
+        brand?: string;
+        primaryColorName?: string;
+    } | null = null;
 
     try {
         await fs.writeFile(tmpPath, imageBuffer);
@@ -596,14 +719,30 @@ export async function analyzeProductImage(
             }
         }
 
-        // Cloud Vision fallback when Python YOLOv11 models are absent (e.g. Render Node cloud)
-        if (detections.length === 0 && classificationTop5.length === 0) {
+        // Check whether local YOLOv11 produced an ambiguous or COCO-80 false-positive label
+        const topDet = detections[0];
+        const yoloUncertain =
+            (detections.length === 0 && classificationTop5.length === 0) ||
+            !topDet ||
+            topDet.confidence < 0.55 ||
+            (COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(topDet.class)) && topDet.confidence < 0.88);
+
+        // Cloud Vision (Gemini 2.5 Flash) when Python YOLOv11 is absent or ambiguous on non-COCO retail items
+        if (yoloUncertain) {
             const cloud = await runCloudVisionFallback(imageBuffer, textDescription);
             if (cloud && (cloud.detections.length > 0 || cloud.classification.length > 0)) {
                 engines.push('cloud-vision');
                 if (!imageSize && cloud.imageSize) imageSize = cloud.imageSize;
-                detections.push(...cloud.detections);
-                classificationTop5.push(...cloud.classification);
+                cloudMeta = {
+                    productName: cloud.productName,
+                    category: cloud.category,
+                    subcategory: cloud.subcategory,
+                    brand: cloud.brand,
+                    primaryColorName: cloud.primaryColorName,
+                };
+                // Prioritize accurate retail labels from Cloud Vision ahead of uncertain COCO guesses
+                detections = [...cloud.detections, ...detections];
+                classificationTop5 = [...cloud.classification, ...classificationTop5];
             }
         }
 
@@ -626,20 +765,28 @@ export async function analyzeProductImage(
         if (colorPalette.length === 0) {
             colorPalette = await extractDominantColorsFallback(imageBuffer);
         }
+        if (colorPalette.length === 0 && cloudMeta?.primaryColorName) {
+            const key = cloudMeta.primaryColorName.toLowerCase().split(/\s+/)[0];
+            colorPalette = [{
+                name: humanize(cloudMeta.primaryColorName),
+                hex: NAMED_COLOR_HEX[key] || '#6b7280',
+                percentage: 100,
+            }];
+        }
     } catch (e: any) {
         console.warn('[ProductVision] analysis error:', e?.message);
     } finally {
         await fs.unlink(tmpPath).catch(() => { });
     }
 
-    if (engines.length === 0) {
+    if (engines.length === 0 && colorPalette.length === 0) {
         return { ...empty, error: 'No vision engine produced a result' };
     }
 
     // Choose best product identity:
-    // 1. Non-"person" YOLOv11 localized object detection
-    // 2. Fine-grained YOLOv11-cls label (crucial for apparel/shoes/watches/cosmetics not in COCO-80)
-    // 3. Any COCO detection
+    // 1. High-accuracy Cloud Vision product identification when present
+    // 2. Non-"person" YOLOv11 / TF.js detection (avoiding notorious COCO false positives when MobileNet has a strong retail match)
+    // 3. Fine-grained classification label (shoes, brooms, buckets, cosmetics, chargers not in COCO-80)
     const nonPersonBoxes = detections.filter(d => normalizeLabel(d.class) !== 'person');
     const bestBox = nonPersonBoxes[0] || detections[0];
     const bestCls = classificationTop5[0];
@@ -648,17 +795,28 @@ export async function analyzeProductImage(
     let chosenConf = 0;
     let mapped = null as { category: string; subcategory: string; nic: string; domain: string } | null;
 
-    if (bestBox && normalizeLabel(bestBox.class) !== 'person' && bestBox.confidence >= 0.35) {
-        chosenLabel = bestBox.class;
-        chosenConf = bestBox.confidence;
-        mapped = mapDetection(bestBox.class);
-        // Refine generic labels ("bottle", "cup") with higher-specificity classification if it maps cleanly
-        if (bestCls && bestCls.confidence >= 0.45 && mapDetection(bestCls.class)) {
+    if (cloudMeta?.productName) {
+        chosenLabel = cloudMeta.productName;
+        chosenConf = bestBox?.source === 'cloud-vision' ? bestBox.confidence : 0.92;
+        mapped = mapDetection(cloudMeta.productName) || mapDetection(cloudMeta.subcategory || '');
+    } else if (bestBox && normalizeLabel(bestBox.class) !== 'person' && bestBox.confidence >= 0.35) {
+        const isSuspiciousCoco = bestBox.source === 'coco-ssd' && COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(bestBox.class)) && bestBox.confidence < 0.88;
+        if (isSuspiciousCoco && bestCls && bestCls.confidence >= 0.28) {
             chosenLabel = bestCls.class.split(',')[0].trim();
-            chosenConf = Math.max(chosenConf, bestCls.confidence);
+            chosenConf = bestCls.confidence;
             mapped = mapDetection(bestCls.class);
+        } else {
+            chosenLabel = bestBox.class;
+            chosenConf = bestBox.confidence;
+            mapped = mapDetection(bestBox.class);
+            // Refine generic labels ("bottle", "cup") with higher-specificity classification if it maps cleanly
+            if (bestCls && bestCls.confidence >= 0.40 && mapDetection(bestCls.class)) {
+                chosenLabel = bestCls.class.split(',')[0].trim();
+                chosenConf = Math.max(chosenConf, bestCls.confidence);
+                mapped = mapDetection(bestCls.class);
+            }
         }
-    } else if (bestCls && bestCls.confidence >= 0.25) {
+    } else if (bestCls && bestCls.confidence >= 0.2) {
         chosenLabel = bestCls.class.split(',')[0].trim();
         chosenConf = bestCls.confidence;
         mapped = mapDetection(bestCls.class);
@@ -673,11 +831,15 @@ export async function analyzeProductImage(
         mapped = mapDetection(bestBox.class);
     }
 
-    let productName = chosenLabel ? humanize(chosenLabel) : '';
-    let category = mapped?.category || 'General';
-    let subcategory = mapped?.subcategory || 'General';
-    let taxonomyCode = mapped?.nic || CATEGORY_TO_NIC[category]?.nic || 'nic2004:52110';
-    let ondcDomain = mapped?.domain || CATEGORY_TO_NIC[category]?.domain || 'ONDC:RET10';
+    const cloudCatMeta = cloudMeta?.category && CATEGORY_TO_NIC[cloudMeta.category]
+        ? { category: cloudMeta.category, ...CATEGORY_TO_NIC[cloudMeta.category] }
+        : null;
+
+    const productName = chosenLabel ? humanize(chosenLabel) : '';
+    let category = cloudCatMeta?.category || mapped?.category || 'General';
+    let subcategory = cloudMeta?.subcategory || mapped?.subcategory || 'General';
+    let taxonomyCode = mapped?.nic || cloudCatMeta?.nic || CATEGORY_TO_NIC[category]?.nic || 'nic2004:52110';
+    let ondcDomain = mapped?.domain || cloudCatMeta?.domain || CATEGORY_TO_NIC[category]?.domain || 'ONDC:RET10';
     let confidence = chosenConf;
 
     const descriptionText = textDescription.trim().toLowerCase();
@@ -710,6 +872,7 @@ export async function analyzeProductImage(
     const attributes: Record<string, any> = {
         type: category,
         subcategory,
+        ...(cloudMeta?.brand ? { brand: cloudMeta.brand } : {}),
         ...(primaryColor ? { color: primaryColor.name, colorHex: primaryColor.hex } : {}),
         ...(dominantColors.length ? { dominantColors } : {}),
         ...(colorNames.length ? { colorNames } : {}),

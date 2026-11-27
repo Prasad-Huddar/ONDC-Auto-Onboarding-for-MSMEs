@@ -59,19 +59,36 @@ export default function Dashboard() {
       const userId = user?.id || 'anonymous';
       const headers = { 'x-user-id': userId };
 
-      const [documentsRes, productsRes, complianceRes, apiTestsRes] = await Promise.all([
+      const [documentsRes, productsRes, productsAltRes, complianceRes, apiTestsRes] = await Promise.all([
         fetch('/api/documents', { headers }),
+        fetch('/api/products', { headers }),
         fetch('/api/product-catalog', { headers }),
         fetch('/api/compliance/latest', { headers }),
         fetch('/api/ondc/logs', { headers })
       ]);
 
-      const documents = documentsRes.ok ? await documentsRes.json() : [];
-      const productsData = productsRes.ok ? await productsRes.json() : [];
-      const products = Array.isArray(productsData) ? productsData : (productsData.products || []);
+      const documentsData = documentsRes.ok ? await documentsRes.json() : [];
+      const documents = Array.isArray(documentsData) ? documentsData : (documentsData.documents || []);
+
+      const productsData = productsRes.ok ? await productsRes.json() : null;
+      const productsAltData = productsAltRes.ok ? await productsAltRes.json() : null;
+      const products = Array.isArray(productsData) ? productsData
+        : Array.isArray(productsData?.products) ? productsData.products
+        : Array.isArray(productsAltData) ? productsAltData
+        : Array.isArray(productsAltData?.products) ? productsAltData.products
+        : [];
+
       const compliance = complianceRes.ok ? await complianceRes.json() : null;
       const apiTestsData = apiTestsRes.ok ? await apiTestsRes.json() : { logs: [] };
-      const apiTests = apiTestsData.logs || [];
+      const apiTests = Array.isArray(apiTestsData) ? apiTestsData : (apiTestsData.logs || []);
+
+      // Compute live onboarding progress
+      const hasDocuments = documents.length > 0;
+      const hasProducts = products.length > 0;
+      const hasCompliance = compliance && compliance.overallScore > 0;
+      const hasApiTests = apiTests.length > 0;
+      const completedSteps = [hasDocuments, hasProducts, hasCompliance, hasApiTests].filter(Boolean).length;
+      const liveProgress = Math.round((completedSteps / 7) * 100);
 
       setDashboardData({
         documents,
@@ -291,54 +308,60 @@ export default function Dashboard() {
               <div className="absolute bottom-8 left-12 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl animate-pulse delay-1000"></div>
               <div className="absolute top-1/2 right-1/4 w-16 h-16 bg-blue-500/10 rounded-full blur-xl animate-bounce"></div>
 
-              {/* User Icon on Left with enhanced styling */}
-              <div className="absolute left-8 top-1/2 transform -translate-y-1/2 opacity-20 group">
-                <div className="relative">
-                  <User className="h-44 w-44 text-purple-300 drop-shadow-[0_0_15px_rgba(168,85,247,0.4)]" />
-                  <div className="absolute inset-0 bg-purple-400/20 rounded-full blur-3xl scale-110"></div>
-                </div>
-              </div>
-
-              {/* Enhanced Curved Lines Design */}
-              <div className="absolute inset-0 opacity-20">
-                <svg className="w-full h-full" viewBox="0 0 1200 400" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M50 200 Q200 150 400 200 T800 200 Q950 170 1100 200" stroke="#a855f7" strokeWidth="4" fill="none" className="animate-dash" />
-                  <path d="M80 230 Q230 180 430 230 T830 230 Q980 200 1130 230" stroke="#c084fc" strokeWidth="3" fill="none" className="opacity-70" />
-                  <path d="M110 260 Q260 210 460 260 T860 260 Q1010 230 1160 260" stroke="#d8b4fe" strokeWidth="2" fill="none" className="opacity-50" />
+              {/* Curved Lines Design */}
+              <div className="absolute inset-0 opacity-15">
+                <svg className="w-full h-full" viewBox="0 0 1200 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M50 150 Q300 100 600 150 T1150 150" stroke="#a855f7" strokeWidth="3" fill="none" />
+                  <path d="M80 180 Q330 130 630 180 T1180 180" stroke="#c084fc" strokeWidth="2" fill="none" className="opacity-60" />
                 </svg>
               </div>
 
-              {/* Enhanced glass shine effects */}
-              <div className="absolute inset-0 bg-gradient-to-tr from-white/5 to-transparent"></div>
+              {/* Glass shine */}
+              <div className="absolute inset-0 bg-gradient-to-tr from-white/5 to-transparent pointer-events-none"></div>
 
-              <div className="relative flex items-center gap-10 ml-40">
-                <div className="relative group">
-                  <div className="w-24 h-24 bg-gradient-to-br from-purple-500/30 to-indigo-600/30 rounded-full flex items-center justify-center backdrop-blur-xl border border-white/20 shadow-2xl relative z-10 overflow-hidden">
-                    <span className="text-5xl font-black text-white drop-shadow-2xl">
+              <div className="relative flex items-center gap-6">
+                <div className="relative group flex-shrink-0">
+                  <div className="w-16 h-16 md:w-20 md:h-20 bg-gradient-to-br from-purple-500/30 to-indigo-600/30 rounded-full flex items-center justify-center backdrop-blur-xl border border-white/20 shadow-2xl overflow-hidden">
+                    <span className="text-3xl md:text-4xl font-semibold text-white drop-shadow-2xl">
                       {(user?.firstName || 'U')[0].toUpperCase()}
                     </span>
-                    {/* Inner shine */}
                     <div className="absolute inset-0 bg-gradient-to-tr from-white/20 to-transparent"></div>
                   </div>
-                  {/* Avatar glow effect */}
-                  <div className="absolute -inset-2 bg-purple-500/20 rounded-full blur-xl group-hover:bg-purple-500/40 transition-all duration-500 scale-100"></div>
+                  <div className="absolute -inset-1 bg-purple-500/20 rounded-full blur-lg group-hover:bg-purple-500/35 transition-all duration-500"></div>
                 </div>
 
-                <div className="flex-1 space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-green-500/20 rounded-full backdrop-blur-md border border-green-400/30 w-fit">
-                      <div className="w-2 h-2 bg-green-400 rounded-full animate-ping"></div>
-                      <span className="text-xs font-bold text-green-300 uppercase tracking-wider">{t('dashboard.welcomeBack')}</span>
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 bg-green-500/20 rounded-full border border-green-400/30 w-fit">
+                      <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></div>
+                      <span className="text-xs font-medium text-green-300 uppercase tracking-wider">{t('dashboard.welcomeBack')}</span>
                     </div>
                   </div>
 
-                  <h1 className="text-5xl font-bold text-white tracking-tight">
-                    {user?.firstName || 'User'}
+                  <h1 className="text-2xl md:text-3xl font-semibold text-white tracking-tight truncate">
+                    {user?.firstName ? `Hello, ${user.firstName}` : 'Your Dashboard'}
                   </h1>
 
-                  <div className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-xl backdrop-blur-sm border border-white/10 w-fit">
-                    <Activity className="w-4 h-4 text-purple-300" />
-                    <span className="text-sm font-medium text-purple-100/90">{t('dashboard.subtitle')}</span>
+                  <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg border border-white/10 w-fit">
+                    <Activity className="w-3.5 h-3.5 text-purple-300 flex-shrink-0" />
+                    <span className="text-xs font-normal text-purple-100/80">{t('dashboard.subtitle')}</span>
+                  </div>
+                </div>
+
+                <div className="hidden md:flex items-center gap-6 flex-shrink-0 text-center">
+                  <div>
+                    <div className="text-2xl font-semibold text-white">{dashboardData.documents.length}</div>
+                    <div className="text-xs text-purple-300/80 mt-0.5">Documents</div>
+                  </div>
+                  <div className="w-px h-10 bg-white/15"></div>
+                  <div>
+                    <div className="text-2xl font-semibold text-white">{dashboardData.products.length}</div>
+                    <div className="text-xs text-purple-300/80 mt-0.5">Products</div>
+                  </div>
+                  <div className="w-px h-10 bg-white/15"></div>
+                  <div>
+                    <div className="text-2xl font-semibold text-white">{dashboardData.compliance?.overallScore || 0}%</div>
+                    <div className="text-xs text-purple-300/80 mt-0.5">Compliance</div>
                   </div>
                 </div>
               </div>
@@ -425,29 +448,29 @@ export default function Dashboard() {
                         <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center mx-auto mb-3">
                           <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                         </div>
-                        <p className="text-2xl font-black text-gray-900 dark:text-white">{dashboardData.documents.length}</p>
-                        <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('business.documents')}</p>
+                        <p className="text-2xl font-semibold text-gray-900 dark:text-white">{dashboardData.documents.length}</p>
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('business.documents')}</p>
                       </div>
                       <div className="text-center p-4 bg-white/50 dark:bg-gray-800/40 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm transition-all hover:shadow-md hover:scale-[1.02]">
                         <div className="w-10 h-10 bg-green-100 dark:bg-green-900/30 rounded-lg flex items-center justify-center mx-auto mb-3">
                           <Package className="h-5 w-5 text-green-600 dark:text-green-400" />
                         </div>
-                        <p className="text-2xl font-black text-gray-900 dark:text-white">{dashboardData.products.length}</p>
-                        <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('product.catalog')}</p>
+                        <p className="text-2xl font-semibold text-gray-900 dark:text-white">{dashboardData.products.length}</p>
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('product.catalog')}</p>
                       </div>
                       <div className="text-center p-4 bg-white/50 dark:bg-gray-800/40 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm transition-all hover:shadow-md hover:scale-[1.02]">
                         <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-lg flex items-center justify-center mx-auto mb-3">
                           <Shield className="h-5 w-5 text-purple-600 dark:text-purple-400" />
                         </div>
-                        <p className="text-2xl font-black text-gray-900 dark:text-white">{dashboardData.compliance?.overallScore || 0}%</p>
-                        <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('compliance.check')}</p>
+                        <p className="text-2xl font-semibold text-gray-900 dark:text-white">{dashboardData.compliance?.overallScore || 0}%</p>
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('compliance.check')}</p>
                       </div>
                       <div className="text-center p-4 bg-white/50 dark:bg-gray-800/40 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm transition-all hover:shadow-md hover:scale-[1.02]">
                         <div className="w-10 h-10 bg-orange-100 dark:bg-orange-900/30 rounded-lg flex items-center justify-center mx-auto mb-3">
                           <Zap className="h-5 w-5 text-orange-600 dark:text-orange-400" />
                         </div>
-                        <p className="text-2xl font-black text-gray-900 dark:text-white">{dashboardData.apiTests.filter((t: any) => t.status === 'success').length}</p>
-                        <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('api.testing')}</p>
+                        <p className="text-2xl font-semibold text-gray-900 dark:text-white">{dashboardData.apiTests.filter((t: any) => t.status === 'success').length}</p>
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('api.testing')}</p>
                       </div>
                     </div>
 
