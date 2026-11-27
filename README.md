@@ -24,54 +24,110 @@ An AI-powered platform that automates **ONDC (Open Network for Digital Commerce)
 
 ## System Architecture & End-to-End Module Mapping
 
+![ONDC Auto-OnBoarder Color System Architecture](public/architecture.svg)
+
+### Color-Coded Interactive Architecture Diagram
+
 ```mermaid
 flowchart TB
-    subgraph FE["1. Frontend Layer — Vercel SPA (client/)"]
-        UI_AUTH["Clerk Auth & AppLayout<br/>client/components/layout/AppLayout.tsx"]
-        UI_DOCS["Business KYC Docs<br/>client/pages/BusinessDocuments.tsx"]
-        UI_CAT["YOLOv11 Product Catalog<br/>client/pages/ProductCatalog.tsx"]
-        UI_TAX["ONDC Taxonomy Mapping<br/>client/pages/TaxonomyMapping.tsx"]
-        UI_COMP["Compliance Check & Auto-Fix<br/>client/pages/ComplianceCheck.tsx"]
-        UI_BPP["One-Click BPP Config<br/>client/pages/BPPConfiguration.tsx"]
-        UI_TEST["AI API Testing & Lifecycle<br/>client/pages/APITesting.tsx"]
-        UI_DEMO["Video & Voice Walkthrough<br/>client/pages/HowItWorks.tsx"]
+    classDef feNode fill:#312e81,stroke:#818cf8,stroke-width:2px,color:#eef2ff
+    classDef proxyNode fill:#0c4a6e,stroke:#38bdf8,stroke-width:2px,color:#e0f2fe
+    classDef beNode fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#ecfdf5
+    classDef aiOcr fill:#78350f,stroke:#fbbf24,stroke-width:2px,color:#fef3c7
+    classDef aiVis fill:#881337,stroke:#fb7185,stroke-width:2px,color:#ffe4e6
+    classDef dbNode fill:#14532d,stroke:#4ade80,stroke-width:2px,color:#dcfce7
+
+    subgraph FE["1. Frontend Layer — Vercel React 18 SPA (ondcformsme.vercel.app)"]
+        direction LR
+        UI_AUTH["Clerk Auth & App Shell<br/>AppLayout.tsx + HowItWorks.tsx"]:::feNode
+        UI_DOCS["Business KYC Upload<br/>BusinessDocuments.tsx"]:::feNode
+        UI_CAT["YOLOv11 Catalog UI<br/>ProductCatalog.tsx"]:::feNode
+        UI_TAX["Taxonomy & Compliance<br/>TaxonomyMapping + ComplianceCheck"]:::feNode
+        UI_BPP["1-Click BPP & AI Testing<br/>BPPConfiguration + APITesting.tsx"]:::feNode
     end
 
-    subgraph PROXY["Vercel Edge Rewrites (vercel.json)"]
-        V_REWRITE["/api/* & /uploads/* -> Render<br/>/* -> /index.html SPA"]
+    subgraph PROXY["2. Vercel Edge Proxy (vercel.json)"]
+        V_REWRITE["/api/* & /uploads/* -> ondc-auto-onboarding-for-msmes.onrender.com<br/>/* -> /index.html SPA Router"]:::proxyNode
     end
 
-    subgraph BE["2. Backend & BPP Engine — Render Node + Express 5 (server/)"]
-        API_DOCS["/api/business-docs/* & /api/documents/*<br/>routes/business-docs.ts, documents.ts"]
-        API_PROD["/api/products/*<br/>routes/products.ts"]
-        API_COMP["/api/compliance/* & /api/taxonomy/*<br/>routes/compliance.ts"]
-        API_BPP["/api/bpp/generate, /config, /openapi.json<br/>routes/bpp.ts, bpp-configuration.ts"]
-        BPP_BECKN["Live Beckn Seller Endpoints<br/>/search, /select, /init, /confirm, /status, /track, /cancel<br/>server/bpp/index.ts"]
-        API_TEST["/api/ondc/auto-fill, /run-flow, /callbacks<br/>routes/ondc-api-testing.ts"]
+    subgraph BE["3. Backend & Beckn BPP Server — Render Node Express 5 (server/)"]
+        direction LR
+        API_DOCS["KYC & Docs API<br/>business-docs.ts, documents.ts"]:::beNode
+        API_PROD["Product Catalog API<br/>routes/products.ts"]:::beNode
+        API_COMP["Taxonomy & Compliance API<br/>routes/compliance.ts"]:::beNode
+        API_BPP["One-Click BPP & OpenAPI<br/>routes/bpp.ts, deployment.ts"]:::beNode
+        BPP_BECKN["Live Beckn v1.2.0 BPP Engine<br/>server/bpp/index.ts + ondc-api-testing.ts"]:::beNode
     end
 
-    subgraph AI["3. AI & Computer Vision Services (Local Python + Cloud Fallback)"]
-        AI_OCR["PaddleOCR PP-OCRv5 + pypdfium2<br/>python/paddle_ocr.py -> realAIService.ts<br/>Cloud fallback: Gemini 2.0 Flash / OpenAI Vision"]
-        AI_YOLO["YOLOv11s + YOLO11s-cls + K-Means Color<br/>python/product_detect.py -> productVisionService.ts<br/>Cloud fallback: Gemini/OpenAI Vision + Sharp Colors"]
-        AI_TAX["Multi-Signal NIC-2004 / HSN / GST Engine<br/>shared/ondcTaxonomy.ts -> taxonomyMappingService.ts"]
-        AI_GEN["Ed25519 / X25519 Keygen & Validator<br/>bppAutoGenerationService.ts"]
+    subgraph AI["4. AI / Computer Vision / ONDC Intelligence Layer"]
+        direction LR
+        AI_OCR["PaddleOCR PP-OCRv5 + pypdfium2<br/>Fallback: Gemini 2.0 Flash / OpenAI Vision<br/>realAIService.ts + documentValidationService.ts"]:::aiOcr
+        AI_YOLO["YOLOv11s + YOLO11s-cls + K-Means Color<br/>Fallback: Cloud Vision BBox + Sharp Colors<br/>python/product_detect.py + productVisionService.ts"]:::aiVis
+        AI_TAX["ONDC NIC-2004 & HSN/GST Matcher<br/>ONDC:RET10 - RET18 Engine<br/>shared/ondcTaxonomy.ts"]:::aiOcr
+        AI_GEN["Ed25519 / X25519 Keygen & Specs<br/>bpp-config, ondc-catalog, OpenAPI 3.0.3<br/>bppAutoGenerationService.ts"]:::aiVis
     end
 
-    subgraph DB["4. Database Layer — Supabase PostgreSQL (TLS)"]
-        TBL_KYC[("users, documents,<br/>business_profiles")]
-        TBL_CAT[("products, product_analysis,<br/>taxonomy_mappings")]
-        TBL_COMP[("compliance_checks, compliance_reports,<br/>compliance_section_scores, compliance_issues")]
-        TBL_BPP[("bpp_configurations, ondc_applications,<br/>orders, api_logs, callback_logs")]
+    subgraph DB["5. Database Layer — Supabase PostgreSQL TLS (28 Verified Tables)"]
+        direction LR
+        TBL_KYC[("Identity & KYC<br/>users, documents,<br/>business_profiles")]:::dbNode
+        TBL_CAT[("Catalog & Taxonomy<br/>products, product_analysis,<br/>taxonomy_mappings")]:::dbNode
+        TBL_COMP[("Compliance Reports<br/>compliance_checks,<br/>compliance_reports, issues")]:::dbNode
+        TBL_BPP[("BPP & Orders<br/>bpp_configurations, orders,<br/>api_logs, callback_logs")]:::dbNode
     end
+
+    style FE fill:#1e1b4b,stroke:#6366f1,stroke-width:2px,color:#e0e7ff
+    style PROXY fill:#082f49,stroke:#0ea5e9,stroke-width:2px,color:#bae6fd
+    style BE fill:#022c22,stroke:#10b981,stroke-width:2px,color:#d1fae5
+    style AI fill:#2e1018,stroke:#f59e0b,stroke-width:2px,color:#fef3c7
+    style DB fill:#052e16,stroke:#22c55e,stroke-width:2px,color:#dcfce7
 
     FE --> PROXY --> BE
     API_DOCS --> AI_OCR --> TBL_KYC
     API_PROD --> AI_YOLO --> TBL_CAT
-    API_COMP --> AI_TAX --> TBL_COMP
-    API_COMP --> TBL_CAT
+    API_COMP --> AI_TAX --> TBL_CAT
+    API_COMP --> TBL_COMP
     API_BPP --> AI_GEN --> TBL_BPP
-    API_TEST --> BPP_BECKN --> TBL_BPP
-    UI_DEMO -. Plays .-> UI_AUTH
+    BPP_BECKN --> TBL_BPP
+```
+
+### End-to-End MSME Onboarding & Beckn Protocol Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Seller as MSME Seller (Browser)
+    participant UI as Vercel SPA (React 18)
+    participant API as Render API + BPP (Express 5)
+    participant AI as AI Engines (PaddleOCR / YOLOv11 / Cloud Vision)
+    participant DB as Supabase PostgreSQL
+
+    Seller->>UI: Upload GST / PAN / Udyam / Bank PDF or Image
+    UI->>API: POST /api/business-docs/upload
+    API->>AI: PaddleOCR PP-OCRv5 -> pypdfium2 -> Gemini/OpenAI fallback
+    AI-->>API: Validated GSTIN, PAN, Udyam, IFSC, Legal Name, Address
+    API->>DB: Upsert documents & business_profiles
+    API-->>UI: Populated Seller KYC Profile
+
+    Seller->>UI: Upload Product Images + Base Prices
+    UI->>API: POST /api/products/analyze-batch
+    API->>AI: YOLOv11s + YOLO11s-cls + K-Means Color Swatches
+    AI-->>API: Bounding Boxes, Labels, Hex Colors, NIC-2004 Category
+    API->>DB: Store products, product_analysis & taxonomy_mappings
+    API-->>UI: Catalog Cards with SVG BBox Overlays & Swatches
+
+    Seller->>UI: Run Compliance Check & Auto-Fix
+    UI->>API: GET /api/compliance/run + POST /api/compliance/schema/auto-fix
+    API->>DB: Update descriptions, HSN, INR & compliance_reports
+
+    Seller->>UI: One-Click Generate BPP Seller App
+    UI->>API: POST /api/bpp/generate
+    API-->>DB: Save Ed25519/X25519 keys, Catalog, Templates & OpenAPI 3.0.3 Spec
+
+    Seller->>UI: Open API Testing (Auto-Filled) & Run AI Full Lifecycle
+    UI->>API: GET /api/ondc/auto-fill & POST /api/ondc/run-flow
+    API->>API: Live /search -> /select -> /init -> /confirm -> /status -> /track
+    API->>DB: Persist real quote, order & async on_* callback_logs
+    API-->>UI: 100% KPI Scorecard & Live Order Confirmation
 ```
 
 ---
