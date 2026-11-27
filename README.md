@@ -164,8 +164,3 @@ pnpm build
 ```
 
 ---
-
-## Team & Mentorship (KLE Technological University)
-- **Industry PoC**: `shuvam.roy01@infosys.com`
-- **KLE Mentor**: Soundarya H (`soundarya.hadimani@kletech.ac.in`)
-- **Contributors**: Prasad V Huddar, Md Waseem R Naikar, Manish V G, Abhishek Sonnahalli
