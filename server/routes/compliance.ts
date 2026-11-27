@@ -1,6 +1,8 @@
 import { RequestHandler } from "express";
 import { getPool } from "../db.js";
 import { v4 as uuidv4 } from "uuid";
+import { matchONDCTaxonomy, ONDC_TAXONOMY, getFlattenedTaxonomyOptions, isValidTaxonomyCode } from "../../shared/ondcTaxonomy.js";
+import { taxonomyMappingService } from "../services/taxonomyMappingService.js";
 
 // Extend Request to include userId
 declare global {
@@ -81,32 +83,39 @@ export const runComplianceCheck: RequestHandler = async (req, res) => {
 
     console.log('Compliance Check: Starting validation for user:', userId);
 
-    // Fetch business documents
+    // Query documents, products, and business profile directly from database
     let documents: any[] = [];
-    try {
-      const documentsResponse = await fetch(`${process.env.API_BASE_URL || 'http://localhost:8080'}/api/documents`, {
-        headers: { 'X-User-Id': userId }
-      });
-      documents = documentsResponse.ok ? await documentsResponse.json() : [];
-      console.log('Compliance Check: Documents fetched:', documents.length);
-    } catch (e) {
-      console.warn('Failed to fetch documents:', e);
+    let products: any[] = [];
+    let businessProfileData: any = null;
+
+    if (pool) {
+      try {
+        const [docsRes, prodRes, profileRes] = await Promise.all([
+          pool.query(`SELECT * FROM documents WHERE user_id = $1 ORDER BY created_at DESC`, [userId]),
+          pool.query(`SELECT * FROM products WHERE user_id = $1 ORDER BY created_at DESC`, [userId]),
+          pool.query(`SELECT * FROM business_profiles WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]),
+        ]);
+
+        documents = docsRes.rows || [];
+        products = (prodRes.rows || []).map((row: any) => {
+          const attrs = typeof row.attributes === 'string' ? JSON.parse(row.attributes) : (row.attributes || {});
+          return {
+            ...row,
+            taxonomyCode: row.taxonomy_code || attrs.taxonomyCode || '',
+            hsnCode: row.hsn_code || attrs.hsnCode || '',
+            attributes: attrs,
+          };
+        });
+        businessProfileData = profileRes.rows?.[0] || null;
+      } catch (dbErr) {
+        console.warn('Database query error during compliance check:', dbErr);
+      }
     }
 
-    // Fetch products
-    let products: any[] = [];
-    try {
-      const productsResponse = await fetch(`${process.env.API_BASE_URL || 'http://localhost:8080'}/api/products`, {
-        headers: { 'X-User-Id': userId }
-      });
-      products = productsResponse.ok ? await productsResponse.json() : [];
-      console.log('Compliance Check: Products fetched:', products.length);
-    } catch (e) {
-      console.warn('Failed to fetch products:', e);
-    }
+    console.log('Compliance Check: Loaded documents:', documents.length, 'products:', products.length);
 
     // Generate compliance sections
-    const sections = await generateComplianceSections(userId, documents, products);
+    const sections = await generateComplianceSections(userId, documents, products, businessProfileData);
     
     // Calculate overall compliance score with equal weighting (25% each section)
     const sectionScores = sections.map(section => 
@@ -349,27 +358,33 @@ export const getSectionDetails: RequestHandler = async (req, res) => {
 /**
  * Generate compliance sections (same logic as frontend)
  */
-async function generateComplianceSections(userId: string, documents: any[], products: any[]): Promise<ComplianceSection[]> {
+async function generateComplianceSections(
+  userId: string,
+  documents: any[],
+  products: any[],
+  preloadedProfile?: any
+): Promise<ComplianceSection[]> {
   const sections: ComplianceSection[] = [];
 
   // 1. Business Document Validation
   const documentIssues: ComplianceIssue[] = [];
   let documentScore = 100;
 
-  // First, try to get business profile data
-  let businessProfileData: any = null;
-  try {
-    const profileResponse = await fetch(`${process.env.API_BASE_URL || 'http://localhost:8080'}/api/business-docs/profile`, {
-      headers: { 'X-User-Id': userId }
-    });
-    if (profileResponse.ok) {
-      const profileData = await profileResponse.json();
-      if (profileData.profile) {
-        businessProfileData = profileData.profile;
+  // Use preloaded profile or query directly
+  let businessProfileData: any = preloadedProfile || null;
+  if (!businessProfileData) {
+    const pool = getPool();
+    if (pool) {
+      try {
+        const profileResult = await pool.query(
+          `SELECT * FROM business_profiles WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`,
+          [userId]
+        );
+        businessProfileData = profileResult.rows?.[0] || null;
+      } catch (e) {
+        console.warn('Failed to query business profile:', e);
       }
     }
-  } catch (e) {
-    console.warn('Failed to fetch business profile:', e);
   }
 
   if (documents.length === 0 && !businessProfileData) {
@@ -480,11 +495,15 @@ async function generateComplianceSections(userId: string, documents: any[], prod
     const hasBankDetails = allExtractedFields['bankaccount'] ||
       allExtractedFields['bank_account'] ||
       allExtractedFields['accountnumber'] ||
+      allExtractedFields['account_number'] ||
       allExtractedFields['ifsc'] ||
+      allExtractedFields['ifsc_code'] ||
+      allExtractedFields['bank_ifsc'] ||
       allExtractedFields['bankname'] ||
       allExtractedFields['bank_name'] ||
       businessProfileData?.bank_account_number ||
       businessProfileData?.bank_name ||
+      businessProfileData?.bank_ifsc ||
       businessProfileData?.ifsc_code;
 
     if (!hasBankDetails) {
@@ -710,3 +729,479 @@ async function generateComplianceSections(userId: string, documents: any[], prod
 
   return sections;
 }
+
+function buildRealisticDescription(product: any): string {
+  const name = (product.name || "Retail Product").trim();
+  const category = (product.category || "Retail").trim();
+  const attrs = typeof product.attributes === 'string'
+    ? (() => { try { return JSON.parse(product.attributes); } catch { return {}; } })()
+    : (product.attributes || {});
+  const color = attrs.color || (Array.isArray(attrs.colorNames) ? attrs.colorNames[0] : "") || "";
+  const brand = product.brand || attrs.brand || "";
+  const unit = product.unit || attrs.unit || "piece";
+  const match = matchONDCTaxonomy({
+    name,
+    category,
+    description: product.description || "",
+    tags: Array.isArray(product.tags) ? product.tags : undefined,
+    detectedObjects: Array.isArray(attrs.detectedObjects) ? attrs.detectedObjects : undefined,
+  });
+
+  const parts: string[] = [];
+  if (brand) parts.push(brand);
+  if (color && !name.toLowerCase().includes(String(color).toLowerCase())) {
+    parts.push(`${color}`);
+  }
+  parts.push(name);
+  const lead = parts.join(" ");
+  return `${lead} in ${match.category} (${match.subcategory}). Classified under ONDC ${match.ondcDomain} (${match.taxonomyCode}, HSN ${match.hsnCode}). Standard ${unit} retail pack ready for ONDC seller catalog fulfillment.`;
+}
+
+async function saveMappingRow(
+  pool: any,
+  userId: string,
+  productId: string,
+  merchantCategory: string,
+  match: {
+    taxonomyCode: string;
+    ondcDomain: string;
+    category: string;
+    subcategory: string;
+    confidence: number;
+    reasoning?: string;
+    suggestedAttributes?: string[];
+    alternatives?: any[];
+  }
+) {
+  await pool.query(
+    `INSERT INTO taxonomy_mappings (
+      id, user_id, product_id, original_category,
+      ondc_category_id, ondc_category_name, taxonomy_code,
+      confidence, mapping_reason, suggested_attributes, alternatives,
+      created_at, updated_at
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW())
+    ON CONFLICT (user_id, product_id) DO UPDATE SET
+      original_category = EXCLUDED.original_category,
+      ondc_category_id = EXCLUDED.ondc_category_id,
+      ondc_category_name = EXCLUDED.ondc_category_name,
+      taxonomy_code = EXCLUDED.taxonomy_code,
+      confidence = EXCLUDED.confidence,
+      mapping_reason = EXCLUDED.mapping_reason,
+      suggested_attributes = EXCLUDED.suggested_attributes,
+      alternatives = EXCLUDED.alternatives,
+      updated_at = NOW()`,
+    [
+      uuidv4(),
+      userId,
+      String(productId),
+      merchantCategory || match.category,
+      match.ondcDomain,
+      `${match.category} - ${match.subcategory}`,
+      match.taxonomyCode,
+      match.confidence,
+      match.reasoning || '',
+      JSON.stringify(match.suggestedAttributes || []),
+      JSON.stringify(match.alternatives || []),
+    ]
+  );
+}
+
+async function mapAndPersistProductTaxonomy(
+  pool: any,
+  userId: string,
+  product: any,
+  businessContext?: any
+) {
+  const attrs = typeof product.attributes === 'string'
+    ? (() => { try { return JSON.parse(product.attributes); } catch { return {}; } })()
+    : (product.attributes || {});
+
+  const result = matchONDCTaxonomy({
+    name: product.name || "",
+    category: product.category || attrs.category || businessContext?.category || "",
+    subcategory: product.subcategory || attrs.subcategory || "",
+    description: product.description || "",
+    tags: Array.isArray(product.tags) ? product.tags : undefined,
+    detectedObjects: attrs.detectedObjects,
+  });
+
+  if (pool && product.id) {
+    const updatedAttrs = {
+      ...attrs,
+      ondcDomain: result.ondcDomain,
+      subcategory: result.subcategory,
+      hsnCode: product.hsn_code || product.hsnCode || result.hsnCode,
+      gstRate: result.gstRate,
+      taxonomyConfidence: result.confidence,
+      taxonomyReasoning: result.reasoning,
+    };
+
+    await pool.query(
+      `UPDATE products
+       SET taxonomy_code = $1,
+           hsn = COALESCE(NULLIF(hsn, ''), $2),
+           category = COALESCE(NULLIF(category, ''), $3),
+           attributes = $4,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id::text = $5 AND user_id = $6`,
+      [
+        result.taxonomyCode,
+        result.hsnCode,
+        result.category,
+        JSON.stringify(updatedAttrs),
+        String(product.id),
+        userId,
+      ]
+    ).catch((e: any) => console.warn("Failed updating product taxonomy:", e.message));
+
+    await saveMappingRow(pool, userId, String(product.id), product.category || result.category, result)
+      .catch((e: any) => console.warn("Failed saving taxonomy mapping:", e.message));
+  }
+
+  return {
+    ...result,
+    ondcTaxonomyCode: result.taxonomyCode,
+  };
+}
+
+/**
+ * Auto-map single product OR bulk map all user products
+ * POST /api/compliance/taxonomy/auto-map
+ */
+export const autoMapTaxonomyRoute: RequestHandler = async (req, res) => {
+  try {
+    const userId = (req.headers['x-user-id'] as string) || "anonymous";
+    const { productData, businessContext } = req.body || {};
+
+    // Single product auto-mapping (called by TaxonomyMapping.tsx)
+    if (productData && (productData.name || productData.category || productData.description)) {
+      const mapping = matchONDCTaxonomy({
+        name: productData.name || "",
+        category: productData.category || businessContext?.category || "",
+        subcategory: productData.subcategory || "",
+        description: productData.description || "",
+        tags: Array.isArray(productData.tags) ? productData.tags : undefined,
+        detectedObjects: productData.attributes?.detectedObjects,
+      });
+
+      const pool = getPool();
+      if (pool && productData.id) {
+        await mapAndPersistProductTaxonomy(pool, userId, { ...productData }, businessContext);
+      }
+
+      return res.json({
+        success: true,
+        mapping: {
+          ...mapping,
+          ondcTaxonomyCode: mapping.taxonomyCode,
+        },
+      });
+    }
+
+    // Bulk mapping fallback (called by ComplianceCheck.tsx with empty body)
+    const pool = getPool();
+    if (!pool) {
+      return res.status(503).json({ success: false, error: "Database not available" });
+    }
+
+    const prodRes = await pool.query(
+      `SELECT * FROM products WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId]
+    );
+
+    const mappedResults: any[] = [];
+    for (const row of prodRes.rows) {
+      const mapping = await mapAndPersistProductTaxonomy(pool, userId, row, businessContext);
+      mappedResults.push({
+        productId: row.id,
+        productName: row.name,
+        ...mapping,
+      });
+    }
+
+    res.json({
+      success: true,
+      mappedCount: mappedResults.length,
+      mappings: mappedResults,
+      message: `Auto-mapped ${mappedResults.length} products to ONDC NIC-2004 taxonomy`,
+    });
+  } catch (error: any) {
+    console.error("autoMapTaxonomyRoute error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Bulk auto-map all user products
+ * POST /api/compliance/taxonomy/auto-map-all
+ */
+export const autoMapAllTaxonomyRoute: RequestHandler = async (req, res) => {
+  try {
+    const userId = (req.headers['x-user-id'] as string) || "anonymous";
+    const pool = getPool();
+    if (!pool) {
+      return res.status(503).json({ success: false, error: "Database not available" });
+    }
+
+    const prodRes = await pool.query(
+      `SELECT * FROM products WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId]
+    );
+
+    const mappings: any[] = [];
+    for (const row of prodRes.rows) {
+      const mapping = await mapAndPersistProductTaxonomy(pool, userId, row, req.body?.businessContext);
+      mappings.push({ productId: row.id, productName: row.name, ...mapping });
+    }
+
+    res.json({
+      success: true,
+      mappedCount: mappings.length,
+      mappings,
+      message: `Mapped ${mappings.length} products to ONDC taxonomy codes`,
+    });
+  } catch (error: any) {
+    console.error("autoMapAllTaxonomyRoute error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Save manual or AI taxonomy mapping for a product
+ * POST /api/compliance/taxonomy/save
+ */
+export const saveTaxonomyMappingRoute: RequestHandler = async (req, res) => {
+  try {
+    const userId = (req.headers['x-user-id'] as string) || "anonymous";
+    const { productId, mapping } = req.body || {};
+
+    if (!productId || !mapping?.ondcTaxonomyCode) {
+      return res.status(400).json({
+        success: false,
+        error: "productId and mapping.ondcTaxonomyCode are required",
+      });
+    }
+
+    const pool = getPool();
+    if (!pool) {
+      return res.status(503).json({ success: false, error: "Database not available" });
+    }
+
+    const prodRes = await pool.query(
+      `SELECT * FROM products WHERE id::text = $1 AND user_id = $2 LIMIT 1`,
+      [String(productId), userId]
+    );
+    const existingAttrs = prodRes.rows?.[0]?.attributes
+      ? (typeof prodRes.rows[0].attributes === 'string' ? JSON.parse(prodRes.rows[0].attributes) : prodRes.rows[0].attributes)
+      : {};
+
+    const updatedAttrs = {
+      ...existingAttrs,
+      ondcDomain: mapping.ondcDomain || existingAttrs.ondcDomain || "ONDC:RET12",
+      subcategory: mapping.subcategory || existingAttrs.subcategory || "",
+      hsnCode: mapping.hsnCode || existingAttrs.hsnCode || "",
+      taxonomyConfidence: mapping.confidence ?? 1.0,
+    };
+
+    await pool.query(
+      `UPDATE products
+       SET taxonomy_code = $1,
+           category = COALESCE(NULLIF($2, ''), category),
+           hsn = COALESCE(NULLIF($3, ''), hsn),
+           attributes = $4,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id::text = $5 AND user_id = $6`,
+      [
+        mapping.ondcTaxonomyCode,
+        mapping.category || "",
+        mapping.hsnCode || "",
+        JSON.stringify(updatedAttrs),
+        String(productId),
+        userId,
+      ]
+    );
+
+    await saveMappingRow(pool, userId, String(productId), mapping.merchantCategory || mapping.category || "General", {
+      taxonomyCode: mapping.ondcTaxonomyCode,
+      ondcDomain: updatedAttrs.ondcDomain,
+      category: mapping.category || "General",
+      subcategory: mapping.subcategory || "",
+      confidence: Number(mapping.confidence ?? 1.0),
+      reasoning: `Saved via ${mapping.mappingSource || "manual"}`,
+    });
+
+    res.json({
+      success: true,
+      mapping: {
+        productId,
+        ondcTaxonomyCode: mapping.ondcTaxonomyCode,
+        category: mapping.category,
+        subcategory: mapping.subcategory,
+        ondcDomain: updatedAttrs.ondcDomain,
+        confidence: Number(mapping.confidence ?? 1.0),
+      },
+    });
+  } catch (error: any) {
+    console.error("saveTaxonomyMappingRoute error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Validate taxonomy completeness for user products
+ * GET /api/compliance/taxonomy/validate-completeness
+ */
+export const validateTaxonomyCompletenessRoute: RequestHandler = async (req, res) => {
+  try {
+    const userId = (req.headers['x-user-id'] as string) || "anonymous";
+    const pool = getPool();
+    if (!pool) {
+      return res.status(503).json({ success: false, error: "Database not available" });
+    }
+
+    const prodRes = await pool.query(
+      `SELECT id, name, category, taxonomy_code, hsn FROM products WHERE user_id = $1`,
+      [userId]
+    );
+    const products = prodRes.rows || [];
+    const total = products.length;
+    const issues: any[] = [];
+    let mapped = 0;
+
+    for (const p of products) {
+      const code = p.taxonomy_code || "";
+      if (code.startsWith("nic2004:") && isValidTaxonomyCode(code)) {
+        mapped++;
+      } else {
+        issues.push({
+          productId: p.id,
+          productName: p.name,
+          reason: !code ? "Missing NIC-2004 taxonomy code" : `Unrecognized taxonomy code: ${code}`,
+        });
+      }
+    }
+
+    const pending = total - mapped;
+    const score = total > 0 ? Math.round((mapped / total) * 100) : 0;
+
+    res.json({
+      success: true,
+      validation: {
+        total,
+        mapped,
+        pending,
+        score,
+        isComplete: total > 0 && pending === 0,
+        issues,
+      },
+    });
+  } catch (error: any) {
+    console.error("validateTaxonomyCompletenessRoute error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Get saved taxonomy mappings for a user
+ * GET /api/taxonomy/mappings
+ */
+export const getTaxonomyMappingsRoute: RequestHandler = async (req, res) => {
+  try {
+    const userId = (req.headers['x-user-id'] as string) || "anonymous";
+    const mappings = await taxonomyMappingService.getProductsWithMappings(userId);
+    res.json(mappings);
+  } catch (error: any) {
+    console.error("getTaxonomyMappingsRoute error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Get full ONDC NIC-2004 taxonomy tree + flat options
+ * GET /api/taxonomy/tree
+ */
+export const getTaxonomyTreeRoute: RequestHandler = async (_req, res) => {
+  res.json({
+    success: true,
+    tree: ONDC_TAXONOMY,
+    options: getFlattenedTaxonomyOptions(),
+  });
+};
+
+/**
+ * Auto-fix schema & catalog compliance issues
+ * POST /api/compliance/schema/auto-fix
+ */
+export const autoFixSchemaRoute: RequestHandler = async (req, res) => {
+  try {
+    const userId = (req.headers['x-user-id'] as string) || "anonymous";
+    const fixType = req.body?.fixType || "all";
+    const pool = getPool();
+    if (!pool) {
+      return res.status(503).json({ success: false, error: "Database not available" });
+    }
+
+    const prodRes = await pool.query(`SELECT * FROM products WHERE user_id = $1`, [userId]);
+    let fixedCount = 0;
+
+    for (const p of prodRes.rows) {
+      let changed = false;
+      let nextDesc = p.description || "";
+      let nextHsn = p.hsn || "";
+      let nextTax = p.taxonomy_code || "";
+      let nextCurrency = p.currency || "INR";
+
+      if ((fixType === "descriptions" || fixType === "all") && nextDesc.trim().length < 25) {
+        nextDesc = buildRealisticDescription(p);
+        changed = true;
+      }
+
+      if ((fixType === "hsn_codes" || fixType === "all") && (!nextHsn || !/^\d{4,8}$/.test(nextHsn))) {
+        const match = matchONDCTaxonomy({ name: p.name, category: p.category, description: nextDesc });
+        nextHsn = match.hsnCode;
+        changed = true;
+      }
+
+      if ((fixType === "taxonomy" || fixType === "all") && (!nextTax || !nextTax.startsWith("nic2004:"))) {
+        const match = matchONDCTaxonomy({ name: p.name, category: p.category, description: nextDesc });
+        nextTax = match.taxonomyCode;
+        changed = true;
+      }
+
+      if ((fixType === "currency" || fixType === "all") && nextCurrency !== "INR") {
+        nextCurrency = "INR";
+        changed = true;
+      }
+
+      if (changed) {
+        await pool.query(
+          `UPDATE products
+           SET description = $1, hsn = $2, taxonomy_code = $3, currency = $4, updated_at = CURRENT_TIMESTAMP
+           WHERE id = $5 AND user_id = $6`,
+          [nextDesc, nextHsn, nextTax, nextCurrency, p.id, userId]
+        );
+        fixedCount++;
+      }
+    }
+
+    res.json({
+      success: true,
+      fixType,
+      fixed_count: fixedCount,
+      issues_fixed: fixedCount,
+      message: `Fixed ${fixedCount} product compliance issues (${fixType})`,
+    });
+  } catch (error: any) {
+    console.error("autoFixSchemaRoute error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * Dedicated endpoint to enhance missing/short product descriptions
+ * POST /api/compliance/fix-descriptions
+ */
+export const fixDescriptionsRoute: RequestHandler = async (req, res) => {
+  req.body = { ...(req.body || {}), fixType: "descriptions" };
+  return autoFixSchemaRoute(req, res, () => {});
+};

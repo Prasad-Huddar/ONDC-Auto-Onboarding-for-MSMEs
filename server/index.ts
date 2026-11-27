@@ -2,6 +2,8 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 // import swaggerUi from "swagger-ui-express"; // Removed
+import path from "path";
+import { fileURLToPath } from "url";
 import { connectToDatabase } from "./db.js";
 import { handleDemo } from "./routes/demo.js";
 import { listProducts, getProduct, createProduct, updateProduct, deleteProduct, generateProducts, clearProducts, analyzeBatchImages } from "./routes/products.js";
@@ -10,10 +12,23 @@ import { handleGoogleVisionOCR, handleDocumentUpload, handleGetDocuments } from 
 import { processDocumentRoute, getDocumentsRoute, getDocumentRoute, updateDocumentFieldRoute, validateDocumentRoute, getDocumentProgressRoute } from "./routes/documents.js";
 import { generateCatalogRoute } from "./routes/catalog.js";
 import { uploadBusinessDocument, getBusinessProfile, updateBusinessProfileField, confirmBusinessProfile } from "./routes/business-docs.js";
-import { runComplianceCheck, getComplianceReport, getSectionDetails, getLatestCompliance } from "./routes/compliance.js";
+import {
+  runComplianceCheck,
+  getComplianceReport,
+  getSectionDetails,
+  getLatestCompliance,
+  autoMapTaxonomyRoute,
+  autoMapAllTaxonomyRoute,
+  saveTaxonomyMappingRoute,
+  validateTaxonomyCompletenessRoute,
+  getTaxonomyMappingsRoute,
+  getTaxonomyTreeRoute,
+  autoFixSchemaRoute,
+  fixDescriptionsRoute,
+} from "./routes/compliance.js";
 import { generateConfig, deployBackend, checkDeploymentStatus, testConnectivity } from "./routes/deployment.js";
 import { testAPI, getAPITests, getAPITestStats } from "./routes/api-testing.js";
-import { testONDCEndpoint, runCompleteONDCFlow, getAPILogs, handleONDCallback, getCallbackLogs, validateONDCPayload } from "./routes/ondc-api-testing.js";
+import { testONDCEndpoint, runCompleteONDCFlow, getAPILogs, handleONDCallback, getCallbackLogs, validateONDCPayload, getONDCAutoFillContext } from "./routes/ondc-api-testing.js";
 import { getSettings, updateSettings } from "./routes/settings.js";
 // import { openApiSpec } from "./swagger/openapi.js"; // Removed
 import workflowRouter from "./routes/workflow.js";
@@ -61,6 +76,10 @@ export async function createServer(staticPath?: string) {
   app.use(cors());
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+
+  // Serve uploaded product images & artifacts
+  const __serverDir = path.dirname(fileURLToPath(import.meta.url));
+  app.use("/uploads", express.static(path.resolve(__serverDir, "../uploads")));
 
   // Clerk authentication middleware (optional - allows anonymous access for development)
   // Uncomment the line below to require authentication for all routes
@@ -119,11 +138,20 @@ export async function createServer(staticPath?: string) {
   // Catalog generation
   app.post("/api/catalog/generate", generateCatalogRoute);
 
-  // Compliance Checks
+  // Compliance Checks & Taxonomy Mapping
   app.get("/api/compliance/latest", getLatestCompliance);
   app.get("/api/compliance/run", runComplianceCheck);
+  app.post("/api/compliance/check", runComplianceCheck);
   app.get("/api/compliance/report/:reportId", getComplianceReport);
   app.get("/api/compliance/section/:sectionId", getSectionDetails);
+  app.post("/api/compliance/taxonomy/auto-map", autoMapTaxonomyRoute);
+  app.post("/api/compliance/taxonomy/auto-map-all", autoMapAllTaxonomyRoute);
+  app.post("/api/compliance/taxonomy/save", saveTaxonomyMappingRoute);
+  app.get("/api/compliance/taxonomy/validate-completeness", validateTaxonomyCompletenessRoute);
+  app.post("/api/compliance/schema/auto-fix", autoFixSchemaRoute);
+  app.post("/api/compliance/fix-descriptions", fixDescriptionsRoute);
+  app.get("/api/taxonomy/mappings", getTaxonomyMappingsRoute);
+  app.get("/api/taxonomy/tree", getTaxonomyTreeRoute);
 
   // Deployment - Phase 4: One-Click Deployment
   app.post("/api/deployment/generate-config", generateConfig);
@@ -137,6 +165,7 @@ export async function createServer(staticPath?: string) {
   app.get("/api/api-tests/stats", getAPITestStats);
   
   // ONDC API Testing Routes
+  app.get("/api/ondc/auto-fill", getONDCAutoFillContext);
   app.post("/api/ondc/test-endpoint", testONDCEndpoint);
   app.post("/api/ondc/run-flow", runCompleteONDCFlow);
   app.get("/api/ondc/logs", getAPILogs);

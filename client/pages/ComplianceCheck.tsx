@@ -643,8 +643,8 @@ export default function ComplianceCheck() {
           let fixSuccess = false;
 
           // Call the actual API to fix issues
-          if (issue.code === 'CAT003') {
-            // Fix short descriptions - enhance with AI
+          if (issue.code === 'CAT003' || issue.code === 'CAT005') {
+            // Fix short/missing descriptions - enhance with AI
             const response = await fetch('/api/compliance/schema/auto-fix', {
               method: 'POST',
               headers: authHeaders,
@@ -653,7 +653,7 @@ export default function ComplianceCheck() {
             fixSuccess = response.ok;
             if (fixSuccess) toast.success(`✨ Enhanced product descriptions using AI`);
           } else if (issue.code === 'CAT004') {
-            // Fix missing HSN codes
+            // Fix missing HSN codes & categories
             const response = await fetch('/api/compliance/schema/auto-fix', {
               method: 'POST',
               headers: authHeaders,
@@ -661,7 +661,7 @@ export default function ComplianceCheck() {
             });
             fixSuccess = response.ok;
             if (fixSuccess) toast.success(`🔢 Generated HSN codes for products`);
-          } else if (issue.code === 'TAX001' || issue.code === 'SCH001') {
+          } else if (issue.code === 'TAX001' || issue.code === 'SCH001' || issue.code === 'CAT006') {
             // Auto-map taxonomy codes
             const response = await fetch('/api/compliance/taxonomy/auto-map', {
               method: 'POST',
@@ -669,10 +669,21 @@ export default function ComplianceCheck() {
             });
             fixSuccess = response.ok;
             if (fixSuccess) toast.success(`🏷️ Auto-mapped taxonomy codes using AI`);
+          } else if (issue.code === 'SCH003') {
+            const response = await fetch('/api/compliance/schema/auto-fix', {
+              method: 'POST',
+              headers: authHeaders,
+              body: JSON.stringify({ fixType: 'currency' })
+            });
+            fixSuccess = response.ok;
+            if (fixSuccess) toast.success(`💱 Normalized product currency to INR`);
           } else {
-            // Generic fix simulation
-            await new Promise(resolve => setTimeout(resolve, 500));
-            fixSuccess = true;
+            const response = await fetch('/api/compliance/schema/auto-fix', {
+              method: 'POST',
+              headers: authHeaders,
+              body: JSON.stringify({ fixType: 'all' })
+            });
+            fixSuccess = response.ok;
           }
 
           if (fixSuccess) {
@@ -782,15 +793,19 @@ export default function ComplianceCheck() {
       };
 
       // Handle specific issue types
-      if (issue.code === 'CAT003') {
+      if (issue.code === 'CAT003' || issue.code === 'CAT005') {
         // Incomplete Product Descriptions - Enhance descriptions using AI
         fixResult = await fixIncompleteDescriptions();
-      } else if (issue.code === 'CAT006') {
+      } else if (issue.code === 'CAT006' || issue.code === 'TAX001' || issue.code === 'SCH001') {
         // Missing Taxonomy Mapping - Auto-map taxonomy
         fixResult = await fixMissingTaxonomy();
       } else {
-        // Generic fix for other auto-fixable issues
-        fixResult = true;
+        const response = await fetch('/api/compliance/schema/auto-fix', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({ fixType: issue.code === 'SCH003' ? 'currency' : 'all' })
+        });
+        fixResult = response.ok;
       }
 
       if (fixResult) {

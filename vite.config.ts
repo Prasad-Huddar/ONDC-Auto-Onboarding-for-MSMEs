@@ -11,6 +11,23 @@ export default defineConfig(({ mode }) => ({
       allow: [".", "./client", "./shared"],
       deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "server/**"],
     },
+    watch: {
+      ignored: [
+        "**/node_modules/**",
+        "**/.git/**",
+        "**/.venv/**",
+        "**/venv/**",
+        "**/__pycache__/**",
+        "**/site-packages/**",
+        "**/dist/**",
+        "**/uploads/**",
+        "**/temp/**",
+        "**/models/**",
+        "**/*.py",
+        "**/*.pyc",
+        "**/*.html",
+      ],
+    },
   },
   build: {
     outDir: "dist/spa",

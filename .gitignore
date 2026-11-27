@@ -38,6 +38,8 @@ uploads/
 *.jpg
 *.jpeg
 *.png
+!public/**/*.png
+!public/**/*.jpg
 
 # Database
 *.db

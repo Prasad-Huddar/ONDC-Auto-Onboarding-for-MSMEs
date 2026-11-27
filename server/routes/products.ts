@@ -2,9 +2,45 @@ import { RequestHandler } from "express";
 import { getPool } from "../db.js";
 import { v4 as uuidv4 } from "uuid";
 import multer from "multer";
-import { unifiedProductCatalogService } from "../services/unifiedProductCatalogService.js";
+import fs from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
 
-// Extend Request to include userId
+import sharp from "sharp";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PRODUCT_UPLOADS_DIR = path.resolve(__dirname, "../../uploads/products");
+
+async function saveProductImage(buffer: Buffer, originalName: string): Promise<string> {
+  try {
+    await fs.mkdir(PRODUCT_UPLOADS_DIR, { recursive: true });
+    const ext = path.extname(originalName || "").toLowerCase() || ".jpg";
+    const safeExt = [".jpg", ".jpeg", ".png", ".webp"].includes(ext) ? ext : ".jpg";
+    const filename = `${uuidv4()}${safeExt}`;
+    await fs.writeFile(path.join(PRODUCT_UPLOADS_DIR, filename), buffer);
+
+    // On ephemeral cloud containers (Render/Heroku), persist compressed thumbnail data URL in DB
+    if (process.env.RENDER || process.env.NODE_ENV === "production") {
+      const thumb = await sharp(buffer)
+        .rotate()
+        .resize({ width: 640, height: 640, fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+      return `data:image/jpeg;base64,${thumb.toString("base64")}`;
+    }
+
+    return `/uploads/products/${filename}`;
+  } catch {
+    const thumb = await sharp(buffer)
+      .rotate()
+      .resize({ width: 640, height: 640, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+    return `data:image/jpeg;base64,${thumb.toString("base64")}`;
+  }
+}
+
 declare global {
   namespace Express {
     interface Request {
@@ -16,8 +52,27 @@ declare global {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 50 }, // 10MB per file, max 50 files
+  limits: { fileSize: 10 * 1024 * 1024, files: 50 },
 });
+
+function formatProductRow(row: any) {
+  const metadata = typeof row.metadata === "string" ? JSON.parse(row.metadata || "{}") : (row.metadata || {});
+  return {
+    ...row,
+    dimensions: typeof row.dimensions === "string" ? JSON.parse(row.dimensions) : row.dimensions,
+    images: typeof row.images === "string" ? JSON.parse(row.images) : row.images,
+    tags: typeof row.tags === "string" ? JSON.parse(row.tags) : row.tags,
+    metadata,
+    attributes: metadata.attributes || row.attributes || {},
+    confidence: metadata.ai_analysis?.confidence ?? row.confidence,
+    detections: metadata.ai_analysis?.detections || [],
+    imageSize: metadata.ai_analysis?.imageSize,
+    inStock: row.in_stock,
+    stockQuantity: row.stock_quantity,
+    ondcCompliant: row.ondc_compliant,
+    taxonomyCode: row.taxonomy_code,
+  };
+}
 
 export const listProducts: RequestHandler = async (req, res) => {
   try {
@@ -38,20 +93,7 @@ export const listProducts: RequestHandler = async (req, res) => {
       [userId]
     );
 
-    // Parse JSON fields and map database columns to camelCase
-    const products = result.rows.map((row) => ({
-      ...row,
-      dimensions: typeof row.dimensions === "string" ? JSON.parse(row.dimensions) : row.dimensions,
-      images: typeof row.images === "string" ? JSON.parse(row.images) : row.images,
-      tags: typeof row.tags === "string" ? JSON.parse(row.tags) : row.tags,
-      metadata: typeof row.metadata === "string" ? JSON.parse(row.metadata || "{}") : row.metadata,
-      inStock: row.in_stock,
-      stockQuantity: row.stock_quantity,
-      ondcCompliant: row.ondc_compliant,
-      taxonomyCode: row.taxonomy_code, // Map snake_case to camelCase for frontend
-    }));
-
-    res.json(products);
+    res.json(result.rows.map(formatProductRow));
   } catch (error: any) {
     console.error("Error listing products:", error);
     res.status(500).json({ error: error.message });
@@ -81,18 +123,7 @@ export const getProduct: RequestHandler = async (req, res) => {
       return;
     }
 
-    const product = result.rows[0];
-    res.json({
-      ...product,
-      dimensions: typeof product.dimensions === "string" ? JSON.parse(product.dimensions) : product.dimensions,
-      images: typeof product.images === "string" ? JSON.parse(product.images) : product.images,
-      tags: typeof product.tags === "string" ? JSON.parse(product.tags) : product.tags,
-      metadata: typeof product.metadata === "string" ? JSON.parse(product.metadata || "{}") : product.metadata,
-      inStock: product.in_stock,
-      stockQuantity: product.stock_quantity,
-      ondcCompliant: product.ondc_compliant,
-      taxonomyCode: product.taxonomy_code, // Map snake_case to camelCase for frontend
-    });
+    res.json(formatProductRow(result.rows[0]));
   } catch (error: any) {
     console.error("Error getting product:", error);
     res.status(500).json({ error: error.message });
@@ -107,45 +138,21 @@ export const createProduct: RequestHandler = async (req, res) => {
     }
     const userId = (req.headers['x-user-id'] as string) || "anonymous";
     const {
-      name,
-      description,
-      category,
-      subcategory,
-      price,
-      mrp,
-      sku,
-      hsn,
-      weight,
-      dimensions,
-      images,
-      tags,
-      inStock,
-      stockQuantity,
-      rating,
-      ondcCompliant,
+      name, description, category, subcategory, taxonomyCode, price, mrp,
+      sku, hsn, weight, dimensions, images, tags, inStock, stockQuantity, rating, ondcCompliant,
     } = req.body;
 
     const productId = uuidv4();
 
     await pool.query(
       `INSERT INTO products (
-        id, user_id, name, description, category, subcategory, price, mrp, currency,
+        id, user_id, name, description, category, subcategory, taxonomy_code, price, mrp, currency,
         sku, hsn, weight, dimensions, images, tags, in_stock, stock_quantity,
         rating, ondc_compliant, metadata
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
       [
-        productId,
-        userId,
-        name,
-        description,
-        category,
-        subcategory,
-        price,
-        mrp,
-        "INR",
-        sku,
-        hsn,
-        weight,
+        productId, userId, name, description, category, subcategory, taxonomyCode || 'nic2004:52110',
+        price, mrp, "INR", sku, hsn, weight,
         JSON.stringify(dimensions || {}),
         JSON.stringify(images || []),
         JSON.stringify(tags || []),
@@ -174,32 +181,22 @@ export const updateProduct: RequestHandler = async (req, res) => {
     const userId = (req.headers['x-user-id'] as string) || "anonymous";
     const updates = req.body;
 
-    // Build dynamic update query
     const fields: string[] = [];
     const values: any[] = [];
     let paramIndex = 1;
 
     const allowedFields = [
-      "name",
-      "description",
-      "category",
-      "subcategory",
-      "price",
-      "mrp",
-      "sku",
-      "hsn",
-      "weight",
-      "dimensions",
-      "images",
-      "tags",
-      "in_stock",
-      "stock_quantity",
-      "rating",
-      "ondc_compliant",
+      "name", "description", "category", "subcategory", "taxonomy_code",
+      "price", "mrp", "sku", "hsn", "weight", "dimensions", "images",
+      "tags", "in_stock", "stock_quantity", "rating", "ondc_compliant",
     ];
 
     for (const [key, value] of Object.entries(updates)) {
-      const dbKey = key === "inStock" ? "in_stock" : key === "stockQuantity" ? "stock_quantity" : key === "ondcCompliant" ? "ondc_compliant" : key;
+      const dbKey = key === "inStock" ? "in_stock"
+        : key === "stockQuantity" ? "stock_quantity"
+        : key === "ondcCompliant" ? "ondc_compliant"
+        : key === "taxonomyCode" ? "taxonomy_code"
+        : key;
 
       if (allowedFields.includes(dbKey)) {
         if (["dimensions", "images", "tags"].includes(dbKey)) {
@@ -211,6 +208,12 @@ export const updateProduct: RequestHandler = async (req, res) => {
         }
         paramIndex++;
       }
+    }
+
+    if (updates.attributes) {
+      fields.push(`metadata = COALESCE(metadata, '{}'::jsonb) || $${paramIndex}::jsonb`);
+      values.push(JSON.stringify({ attributes: updates.attributes }));
+      paramIndex++;
     }
 
     if (fields.length === 0) {
@@ -243,7 +246,6 @@ export const deleteProduct: RequestHandler = async (req, res) => {
     const userId = (req.headers['x-user-id'] as string) || "anonymous";
 
     await pool.query(`DELETE FROM products WHERE id = $1 AND user_id = $2`, [id, userId]);
-
     res.json({ message: "Product deleted successfully" });
   } catch (error: any) {
     console.error("Error deleting product:", error);
@@ -251,7 +253,6 @@ export const deleteProduct: RequestHandler = async (req, res) => {
   }
 };
 
-// Delete all products for a user - POST /api/products/clear
 export const clearProducts: RequestHandler = async (req, res) => {
   try {
     const pool = getPool();
@@ -263,7 +264,6 @@ export const clearProducts: RequestHandler = async (req, res) => {
     const result = await pool.query(`DELETE FROM products WHERE user_id = $1 RETURNING id`, [userId]);
     const deletedCount = result.rowCount || 0;
 
-    console.log(`Cleared ${deletedCount} products for user: ${userId}`);
     res.json({ message: `Cleared ${deletedCount} products`, deletedCount });
   } catch (error: any) {
     console.error("Error clearing products:", error);
@@ -271,11 +271,6 @@ export const clearProducts: RequestHandler = async (req, res) => {
   }
 };
 
-// ============================================
-// ADVANCED AI/ML PRODUCT EXTRACTION SYSTEM
-// ============================================
-
-// Advanced NLP Parser - Extracts product details from ANY format
 interface ExtractedProduct {
   name: string;
   attributes: string;
@@ -300,25 +295,14 @@ function advancedParseProductLine(line: string): ExtractedProduct | null {
   let quantity = 1;
   let unit = 'piece';
 
-  // ============================================
-  // PRICE EXTRACTION - Multiple patterns
-  // ============================================
-
-  // Pattern 1: "Rs 30", "Rs. 150", "rs 74000", "RS 2500"
   const rsPattern = /[Rr][Ss]\.?\s*(\d+(?:,\d{3})*(?:\.\d{2})?)/;
-  // Pattern 2: "₹30", "₹ 150", "₹74,000"
   const rupeeSymbolPattern = /₹\s*(\d+(?:,\d{3})*(?:\.\d{2})?)/;
-  // Pattern 3: "INR 30", "inr 150"
   const inrPattern = /[Ii][Nn][Rr]\s*(\d+(?:,\d{3})*(?:\.\d{2})?)/;
-  // Pattern 4: "Price: 30", "price 150"
   const priceWordPattern = /[Pp]rice[:\s]*(\d+(?:,\d{3})*(?:\.\d{2})?)/;
-  // Pattern 5: "-30" or "- 30" at end (e.g., "Burger-Veg-105")
   const dashNumberPattern = /[\-\u2013]\s*(\d+(?:,\d{3})*(?:\.\d{2})?)\s*$/;
-  // Pattern 6: Just a number at the end after separator
   const endNumberPattern = /[\-\u2013\/\|]\s*(\d{2,})\s*$/;
 
-  // Try each pattern in order of specificity
-  let priceMatch = cleanLine.match(rsPattern) ||
+  const priceMatch = cleanLine.match(rsPattern) ||
     cleanLine.match(rupeeSymbolPattern) ||
     cleanLine.match(inrPattern) ||
     cleanLine.match(priceWordPattern) ||
@@ -326,12 +310,10 @@ function advancedParseProductLine(line: string): ExtractedProduct | null {
     cleanLine.match(endNumberPattern);
 
   if (priceMatch) {
-    // Remove commas and parse
     price = parseFloat(priceMatch[1].replace(/,/g, ''));
   }
 
-  // Remove price from line for further processing
-  let withoutPrice = cleanLine
+  const withoutPrice = cleanLine
     .replace(/[\-\u2013\s]*[Rr][Ss]\.?\s*\d+(?:,\d{3})*(?:\.\d{2})?/g, '')
     .replace(/[\-\u2013\s]*₹\s*\d+(?:,\d{3})*(?:\.\d{2})?/g, '')
     .replace(/[\-\u2013\s]*[Ii][Nn][Rr]\s*\d+(?:,\d{3})*(?:\.\d{2})?/g, '')
@@ -339,79 +321,52 @@ function advancedParseProductLine(line: string): ExtractedProduct | null {
     .replace(/[\-\u2013]\s*\d+(?:,\d{3})*(?:\.\d{2})?\s*$/g, '')
     .trim();
 
-  // ============================================
-  // COLOR EXTRACTION
-  // ============================================
   const colorPatterns = [
     /\b(red|blue|green|yellow|black|white|pink|purple|orange|brown|grey|gray|silver|gold|navy|maroon|beige|cream|teal|cyan|magenta)\s*(?:color|colou?r)?\b/i,
     /\b(?:color|colour)[:\s]*(\w+)\b/i
   ];
-
   for (const pattern of colorPatterns) {
-    const colorMatch = withoutPrice.match(pattern);
-    if (colorMatch) {
-      color = colorMatch[1].charAt(0).toUpperCase() + colorMatch[1].slice(1).toLowerCase();
+    const m = withoutPrice.match(pattern);
+    if (m) {
+      color = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
       break;
     }
   }
 
-  // ============================================
-  // SIZE EXTRACTION
-  // ============================================
   const sizePatterns = [
     /\b(XS|S|M|L|XL|XXL|XXXL|small|medium|large|extra\s*large)\b/i,
     /\b(\d+(?:\.\d+)?\s*(?:ml|L|kg|g|cm|mm|inch|inches|oz))\b/i,
     /\bsize[:\s]*(\w+)\b/i
   ];
-
   for (const pattern of sizePatterns) {
-    const sizeMatch = withoutPrice.match(pattern);
-    if (sizeMatch) {
-      size = sizeMatch[1].toUpperCase();
+    const m = withoutPrice.match(pattern);
+    if (m) {
+      size = m[1].toUpperCase();
       break;
     }
   }
 
-  // ============================================
-  // BRAND EXTRACTION
-  // ============================================
-  const knownBrands = ['hp', 'dell', 'samsung', 'apple', 'iphone', 'sony', 'lg', 'nike', 'adidas', 'puma', 'dsc', 'sg', 'mrf', 'ss', 'reebok', 'levis', 'zara', 'h&m'];
+  const knownBrands = ['hp', 'dell', 'samsung', 'apple', 'iphone', 'sony', 'lg', 'nike', 'adidas', 'puma', 'dsc', 'sg', 'mrf', 'ss', 'reebok', 'levis', 'zara', 'h&m', 'boat', 'jbl', 'bata', 'woodland'];
   const brandMatch = withoutPrice.toLowerCase().match(new RegExp(`\\b(${knownBrands.join('|')})\\b`, 'i'));
   if (brandMatch) {
     brand = brandMatch[1].toUpperCase();
   }
 
-  // ============================================
-  // QUANTITY EXTRACTION
-  // ============================================
   const qtyMatch = withoutPrice.match(/\b(\d+)\s*(pcs?|pieces?|units?|items?|pack|set)\b/i);
   if (qtyMatch) {
     quantity = parseInt(qtyMatch[1]);
     unit = qtyMatch[2].toLowerCase();
   }
 
-  // ============================================
-  // NAME & ATTRIBUTES EXTRACTION
-  // ============================================
-  // Split by common separators: - , | /
   const parts = withoutPrice.split(/[\-\u2013\|,\/]/).map(p => p.trim()).filter(p => p.length > 0);
-
   if (parts.length > 0) {
-    name = parts[0];
-    // Clean name - remove extracted elements
-    name = name
-      .replace(new RegExp(`\\b(${color}|${brand}|${size})\\b`, 'gi'), '')
+    name = parts[0]
+      .replace(new RegExp(`\\b(${[color, brand, size].filter(Boolean).join('|') || '__none__' })\\b`, 'gi'), '')
       .replace(/\s+/g, ' ')
       .trim();
-
-    // Remaining parts are attributes
-    attributes = parts.slice(1)
-      .filter(p => !p.match(/^\d+$/)) // Remove standalone numbers
-      .join(' ')
-      .trim();
+    attributes = parts.slice(1).filter(p => !p.match(/^\d+$/)).join(' ').trim();
   }
 
-  // Fallback: Use entire line as name if nothing extracted
   if (!name && withoutPrice) {
     name = withoutPrice.split(/[\-\u2013\|,\/]/)[0].trim();
   }
@@ -426,27 +381,24 @@ function advancedParseProductLine(line: string): ExtractedProduct | null {
     size: size || undefined,
     brand: brand || undefined,
     quantity,
-    unit
+    unit,
   };
 }
 
-// DYNAMIC Category detection - Keywords are just HINTS, not restrictions
-// The system will accept ANY product and categorize it intelligently
 const categoryKeywords: Record<string, string[]> = {
-  'Books & Media': ['book', 'novel', 'textbook', 'magazine', 'cd', 'dvd', 'literature', 'fiction', 'notebook', 'diary', 'journal', 'pen', 'pencil', 'stationery', 'paper', 'document', 'reading', 'study', 'educational'],
-  'Food & Beverages': ['burger', 'pizza', 'food', 'drink', 'snack', 'beverage', 'coffee', 'tea', 'veg', 'non-veg', 'paneer', 'panner', 'chicken', 'biryani', 'rice', 'noodles', 'pasta', 'sandwich', 'cake', 'ice cream', 'icecream', 'ice-cream', 'juice', 'water', 'soda', 'chips', 'chocolate', 'biscuit', 'cookie', 'bread', 'milk', 'egg', 'meat', 'fish', 'fruit', 'vegetable', 'grocery', 'spice', 'oil', 'flour', 'sugar', 'salt', 'dessert', 'sweet', 'candy', 'yogurt', 'curd', 'cheese', 'butter', 'pastry'],
-  'Health & Personal Care': ['medicine', 'cream', 'lotion', 'shampoo', 'soap', 'comb', 'brush', 'health', 'care', 'beauty', 'hair', 'skin', 'face', 'toothpaste', 'toothbrush', 'sanitizer', 'mask', 'vitamin', 'tablet', 'capsule', 'perfume', 'deodorant', 'makeup', 'lipstick', 'foundation', 'nail', 'razor', 'trimmer', 'massager', 'bandage', 'first aid'],
-  'Fashion & Lifestyle': ['shirt', 't-shirt', 'tshirt', 't shirt', 'pants', 'dress', 'shoes', 'watch', 'bag', 'clothes', 'wear', 'fashion', 'accessory', 'jeans', 'jacket', 'coat', 'sweater', 'hoodie', 'socks', 'underwear', 'belt', 'wallet', 'purse', 'handbag', 'saree', 'kurta', 'salwar', 'cap', 'hat', 'scarf', 'gloves', 'ring', 'necklace', 'bracelet', 'earring', 'jewelry', 'jewellery', 'sunglasses', 'glasses', 'footwear', 'sandal', 'slipper', 'heel', 'boot'],
-  'Electronics & Appliances': ['phone', 'iphone', 'laptop', 'computer', 'tv', 'mobile', 'tablet', 'camera', 'headphones', 'speaker', 'hp', 'dell', 'samsung', 'apple', 'charger', 'cable', 'earphones', 'mouse', 'keyboard', 'monitor', 'printer', 'router', 'modem', 'fan', 'ac', 'refrigerator', 'washing machine', 'microwave', 'oven', 'mixer', 'grinder', 'iron', 'heater', 'cooler', 'blender', 'juicer', 'toaster', 'kettle', 'vacuum', 'air purifier', 'remote', 'battery', 'adapter', 'usb', 'hdmi', 'led', 'lcd', 'smart', 'bluetooth', 'wifi', 'wireless'],
-  'Sports & Fitness': ['bat', 'ball', 'badminton', 'cricket', 'sports', 'fitness', 'gym', 'exercise', 'racket', 'cork', 'dsc', 'tennis', 'football', 'basketball', 'volleyball', 'hockey', 'yoga', 'mat', 'dumbbell', 'weight', 'treadmill', 'cycle', 'bicycle', 'skating', 'swimming', 'goggles', 'running', 'jogging', 'training', 'protein', 'supplement', 'shoes', 'jersey', 'gloves', 'helmet', 'pads', 'net', 'goal', 'whistle', 'stopwatch'],
-  'Home & Garden': ['furniture', 'table', 'chair', 'lamp', 'garden', 'decor', 'home', 'sofa', 'bed', 'mattress', 'pillow', 'blanket', 'curtain', 'carpet', 'rug', 'vase', 'plant', 'pot', 'mirror', 'clock', 'frame', 'shelf', 'cabinet', 'wardrobe', 'drawer', 'kitchen', 'utensil', 'pan', 'pot', 'spoon', 'fork', 'knife', 'plate', 'bowl', 'cup', 'glass', 'container', 'box', 'basket', 'bucket', 'mop', 'broom', 'cleaning', 'organizer', 'storage', 'hanger', 'hook'],
-  'Toys & Games': ['toy', 'game', 'puzzle', 'doll', 'car', 'lego', 'block', 'teddy', 'bear', 'robot', 'drone', 'rc', 'remote control', 'board game', 'card', 'play', 'kid', 'child', 'baby', 'infant', 'action figure', 'soft toy', 'plush'],
-  'Automotive': ['car', 'bike', 'motorcycle', 'scooter', 'vehicle', 'tire', 'tyre', 'wheel', 'oil', 'lubricant', 'brake', 'clutch', 'engine', 'battery', 'light', 'horn', 'mirror', 'seat', 'cover', 'mat', 'accessory', 'helmet', 'gloves', 'jacket', 'riding', 'parking', 'gps', 'dash cam', 'air freshener'],
-  'Office & Business': ['office', 'business', 'paper', 'file', 'folder', 'stapler', 'tape', 'marker', 'highlighter', 'whiteboard', 'projector', 'desk', 'chair', 'cabinet', 'locker', 'safe', 'scanner', 'fax', 'shredder', 'calculator', 'calendar', 'planner', 'diary', 'id card', 'badge', 'lanyard'],
-  'Pet Supplies': ['pet', 'dog', 'cat', 'bird', 'fish', 'aquarium', 'cage', 'leash', 'collar', 'food', 'treat', 'toy', 'bed', 'bowl', 'litter', 'grooming', 'shampoo', 'medicine', 'vaccine']
+  'Books & Media': ['book', 'novel', 'textbook', 'magazine', 'cd', 'dvd', 'literature', 'fiction', 'notebook', 'diary', 'journal', 'pen', 'pencil', 'stationery', 'paper'],
+  'Food & Beverages': ['burger', 'pizza', 'food', 'drink', 'snack', 'beverage', 'coffee', 'tea', 'veg', 'non-veg', 'paneer', 'chicken', 'biryani', 'rice', 'noodles', 'pasta', 'sandwich', 'cake', 'ice cream', 'icecream', 'juice', 'water', 'soda', 'chips', 'chocolate', 'biscuit', 'cookie', 'bread', 'milk', 'egg', 'fruit', 'vegetable', 'grocery', 'spice', 'oil', 'flour', 'sugar', 'salt', 'dessert', 'sweet', 'candy'],
+  'Health & Personal Care': ['medicine', 'cream', 'lotion', 'shampoo', 'soap', 'comb', 'brush', 'health', 'care', 'beauty', 'hair', 'skin', 'face', 'toothpaste', 'toothbrush', 'sanitizer', 'mask', 'vitamin', 'tablet', 'capsule', 'perfume', 'deodorant', 'makeup', 'lipstick', 'skincare'],
+  'Fashion & Lifestyle': ['shirt', 't-shirt', 'tshirt', 't shirt', 'pants', 'dress', 'shoes', 'sneaker', 'watch', 'bag', 'clothes', 'wear', 'fashion', 'accessory', 'jeans', 'jacket', 'coat', 'sweater', 'hoodie', 'socks', 'belt', 'wallet', 'purse', 'handbag', 'saree', 'kurta', 'salwar', 'cap', 'hat', 'scarf', 'ring', 'necklace', 'bracelet', 'earring', 'jewellery', 'sunglasses', 'footwear', 'sandal', 'slipper', 'boot', 'jersey', 'backpack'],
+  'Electronics & Appliances': ['phone', 'iphone', 'smartphone', 'laptop', 'computer', 'tv', 'mobile', 'tablet', 'camera', 'headphones', 'earbuds', 'speaker', 'hp', 'dell', 'samsung', 'apple', 'charger', 'cable', 'earphones', 'mouse', 'keyboard', 'monitor', 'printer', 'router', 'fan', 'ac', 'refrigerator', 'washing machine', 'microwave', 'oven', 'mixer', 'grinder', 'iron', 'kettle', 'vacuum', 'remote', 'usb'],
+  'Sports & Fitness': ['bat', 'ball', 'badminton', 'cricket', 'sports', 'fitness', 'gym', 'exercise', 'racket', 'tennis', 'football', 'basketball', 'volleyball', 'hockey', 'yoga', 'mat', 'dumbbell', 'weight', 'cycle', 'bicycle', 'skateboard', 'helmet'],
+  'Home & Garden': ['furniture', 'table', 'chair', 'lamp', 'garden', 'decor', 'home', 'sofa', 'bed', 'mattress', 'pillow', 'blanket', 'curtain', 'carpet', 'rug', 'vase', 'plant', 'pot', 'mirror', 'clock', 'shelf', 'cabinet', 'kitchen', 'utensil', 'pan', 'spoon', 'fork', 'knife', 'plate', 'bowl', 'cup', 'mug', 'bottle', 'flask', 'jug', 'container'],
+  'Toys & Games': ['toy', 'game', 'puzzle', 'doll', 'lego', 'teddy', 'bear', 'robot', 'drone', 'board game', 'plush'],
+  'Automotive': ['car', 'bike', 'motorcycle', 'scooter', 'vehicle', 'tire', 'tyre', 'wheel', 'lubricant', 'dash cam'],
+  'Office & Business': ['office', 'file', 'folder', 'stapler', 'marker', 'whiteboard', 'projector', 'calculator', 'planner'],
+  'Pet Supplies': ['pet', 'dog', 'cat', 'bird', 'fish', 'aquarium', 'leash', 'collar', 'pet food']
 };
 
-// ONDC Taxonomy mappings - covers ALL major categories
 const ondcTaxonomy: Record<string, string> = {
   'Fashion & Lifestyle': 'nic2004:14101',
   'Electronics & Appliances': 'nic2004:26401',
@@ -460,40 +412,37 @@ const ondcTaxonomy: Record<string, string> = {
   'Office & Business': 'nic2004:52110',
   'Pet Supplies': 'nic2004:47990',
   'General': 'nic2004:52110',
-  'Retail': 'nic2004:52110',
-  'Services': 'nic2004:96000',
-  'Manufacturing': 'nic2004:31000',
-  'Other': 'nic2004:52110'
 };
 
-// DYNAMIC category detection - works with ANY product
-// If no keyword matches, uses the product name as-is and assigns to 'General'
-// Returns both the category and a confidence score (high when a strong keyword match exists)
-function detectCategory(name: string, attributes: string): string {
-  return classifyWithConfidence(name, attributes).category;
-}
+const hsnDefaults: Record<string, string> = {
+  'Fashion & Lifestyle': '61091000',
+  'Electronics & Appliances': '85171300',
+  'Food & Beverages': '21069099',
+  'Health & Personal Care': '33049990',
+  'Home & Garden': '73239390',
+  'Sports & Fitness': '95069990',
+  'Automotive': '87089900',
+  'Books & Media': '49011010',
+  'Toys & Games': '95030090',
+  'Office & Business': '48201090',
+  'Pet Supplies': '23091000',
+  'General': '999799',
+};
 
 function classifyWithConfidence(name: string, attributes: string): { category: string; confidence: number; matchedKeyword?: string } {
-  const searchText = `${name} ${attributes}`.toLowerCase();
-
-  // Normalize common spelling variants so "icecream" matches the "ice cream" keyword, etc.
-  const normalized = searchText
+  const searchText = `${name} ${attributes}`.toLowerCase()
     .replace(/ice[- ]?cream/g, 'ice cream')
-    .replace(/non[- ]?veg/g, 'non-veg')
-    .replace(/e[- ]?commerce/g, 'ecommerce');
+    .replace(/non[- ]?veg/g, 'non-veg');
 
-  // Try to match against known category keywords (longest/most-specific keywords first)
   let bestCategory = 'General';
   let bestConfidence = 0;
   let bestKeyword = '';
 
   for (const [category, keywords] of Object.entries(categoryKeywords)) {
-    // Sort keywords by length descending so "ice cream" wins over "ice"
     const sortedKeywords = [...keywords].sort((a, b) => b.length - a.length);
     for (const keyword of sortedKeywords) {
       const kw = keyword.toLowerCase();
-      if (normalized.includes(kw)) {
-        // Strong keyword match -> high confidence (90-95%)
+      if (searchText.includes(kw)) {
         const confidence = Math.min(0.95, 0.85 + kw.length / 100);
         if (confidence > bestConfidence) {
           bestCategory = category;
@@ -508,17 +457,11 @@ function classifyWithConfidence(name: string, attributes: string): { category: s
   if (bestCategory !== 'General') {
     return { category: bestCategory, confidence: bestConfidence, matchedKeyword: bestKeyword };
   }
-
-  // No match found - return 'General' (product will still be processed!)
-  // The system NEVER rejects a product - it just categorizes it as General
-  console.log(`   No category keyword found for: "${name}" - assigning to General`);
   return { category: 'General', confidence: 0.2 };
 }
 
-// Generate products from images and description - POST /api/products/generate
-// ACCEPTS ANY PRODUCT IMAGES AND ANY DESCRIPTIONS
 export const generateProducts: RequestHandler = async (req, res) => {
-  upload.array("images", 50)(req, res, async (err) => { // Allow up to 50 images
+  upload.array("images", 50)(req, res, async (err) => {
     if (err) {
       return res.status(400).json({ success: false, error: err.message });
     }
@@ -528,90 +471,65 @@ export const generateProducts: RequestHandler = async (req, res) => {
       const description = req.body.description || "";
       const images = (req.files as any[]) || [];
 
-      // Validate at least 10 images
-      if (images.length < 10) {
+      if (images.length < 1) {
         return res.status(400).json({
           success: false,
-          error: `At least 10 images are required. Received: ${images.length}`
+          error: "At least 1 product image is required."
         });
       }
 
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Transfer-Encoding', 'chunked');
 
-      console.log(`\n========================================`);
-      console.log(`DYNAMIC PRODUCT GENERATION`);
-      console.log(`User: ${userId}`);
-      console.log(`Images uploaded: ${images.length}`);
-      console.log(`========================================`);
-      console.log(`User Description (raw):\n${description}`);
-      console.log(`========================================\n`);
-
       const pool = getPool();
       const generatedProducts: any[] = [];
 
-      // Clear old products for this user before generating new ones
       if (pool) {
         try {
-          const deleteResult = await pool.query(`DELETE FROM products WHERE user_id = $1`, [userId]);
-          console.log(`Cleared ${deleteResult.rowCount || 0} old products for user: ${userId}`);
+          await pool.query(`DELETE FROM products WHERE user_id = $1`, [userId]);
         } catch (deleteError: any) {
           console.warn('Failed to clear old products:', deleteError.message);
         }
       }
 
-      // Try to parse description as JSON array first (new structured format)
       let parsedItems: any[] = [];
       let isJsonDescription = false;
       try {
         if (description.trim().startsWith('[')) {
           parsedItems = JSON.parse(description);
           isJsonDescription = true;
-          console.log(`\n--- Parsed JSON description array with ${parsedItems.length} items ---`);
         }
-      } catch (e) {
-        console.warn('Failed to parse JSON description, falling back to text lines');
+      } catch {
+        // ignore
       }
 
-      // Parse description lines - ACCEPTS ANY FORMAT
-      // Supports: "Product-Attr-Price", "Product, Attr, Rs 100", "Product | Attr | 100" etc.
-      let descriptionLines: string[] = [];
-      if (!isJsonDescription) {
-        descriptionLines = description.split('\n').filter((line: string) => line.trim().length > 0);
-        console.log(`\n--- Parsed ${descriptionLines.length} lines from user description ---`);
-        descriptionLines.forEach((line: string, i: number) => {
-          console.log(`   Line ${i + 1}: "${line.trim()}"`);
-        });
-        console.log(``);
-      }
+      const descriptionLines = !isJsonDescription
+        ? description.split('\n').filter((line: string) => line.trim().length > 0)
+        : [];
 
-      // Process each image with corresponding description line
       for (let i = 0; i < images.length; i++) {
         const image = images[i];
         const productId = uuidv4();
-
-        // Get corresponding description line
-        let descLine = descriptionLines[i] || '';
         const imageName = image.originalname || `product-${i + 1}.jpg`;
 
-        // Try to parse from description ONLY if description exists
+        const preAnalyzed = isJsonDescription && parsedItems[i] ? parsedItems[i] : null;
+        const savedImageUrl = preAnalyzed?.imageUrl || await saveProductImage(image.buffer, imageName);
+
+        let descLine = descriptionLines[i] || '';
         let parsedProduct: any = null;
         let hasRealDescription = false;
 
-        if (isJsonDescription && parsedItems[i]) {
-          const jsonItem = parsedItems[i];
+        if (preAnalyzed) {
           parsedProduct = {
-            name: jsonItem.name || `Product ${i + 1}`,
-            attributes: jsonItem.other || '',
-            price: jsonItem.price ? parseFloat(jsonItem.price) : 0,
-            color: jsonItem.color || '',
-            brand: jsonItem.brand || '',
-            size: jsonItem.size || '',
-            quantity: 1,
-            unit: 'piece'
+            name: preAnalyzed.name || `Product ${i + 1}`,
+            attributes: preAnalyzed.other || '',
+            price: preAnalyzed.price ? parseFloat(preAnalyzed.price) : 0,
+            color: preAnalyzed.color || '',
+            brand: preAnalyzed.brand || '',
+            size: preAnalyzed.size || '',
           };
           hasRealDescription = true;
-          descLine = `[Structured UI Input] ${parsedProduct.name}`;
+          descLine = parsedProduct.name;
         } else if (descLine && descLine.trim().length > 0) {
           parsedProduct = advancedParseProductLine(descLine);
           hasRealDescription = true;
@@ -621,12 +539,18 @@ export const generateProducts: RequestHandler = async (req, res) => {
         let productAttributes = '';
         let productPrice = 0;
         let category = 'General';
+        let productSubcategory = 'General';
         let productColor = '';
+        let productColorHex = '';
+        let productColorPalette: any[] = [];
         let productBrand = '';
         let productSize = '';
-        // Deterministic keyword-based classification confidence (high when a strong keyword matches)
         let textClassification = classifyWithConfidence(productName, '');
         let productConfidence = 0;
+        let visionResult: any = null;
+        let visionAISuccess = false;
+        let visionTaxonomyCode = '';
+        let aiMethod = 'YOLOv11 Vision';
 
         if (parsedProduct && hasRealDescription) {
           productName = parsedProduct.name;
@@ -638,188 +562,152 @@ export const generateProducts: RequestHandler = async (req, res) => {
           textClassification = classifyWithConfidence(parsedProduct.name, parsedProduct.attributes);
           category = textClassification.category;
           productConfidence = textClassification.confidence;
-
-          console.log(`\n✅ PRODUCT ${i + 1} - USER DESCRIPTION:`);
-          console.log(`   Input: "${descLine}"`);
-          console.log(`   → Name: "${productName}"`);
-          console.log(`   → Price: ₹${productPrice}`);
-          console.log(`   → Attributes: "${productAttributes || 'None'}"`);
-          console.log(`   → Color: ${productColor || 'Auto-detect'}"`);
-          console.log(`   → Brand: ${productBrand || 'Generic'}"`);
-          console.log(`   → Category: ${category} (text confidence: ${(productConfidence * 100).toFixed(0)}%)`);
-        } else {
-          console.log(`\n🤖 PRODUCT ${i + 1} - NO DESCRIPTION (AI WILL ANALYZE):`);
-          console.log(`   Image: ${imageName}`);
         }
 
-        // Initialize product description early
-        let productDescription = productName;
-
-        // Filename is NOT a description!
-        const hasUserDescription = hasRealDescription && parsedProduct && parsedProduct.name;
-
-        let aiMethod = 'Enhanced Vision (YOLOv8 + CLIP + ViT)';
-
-        // ── Real, offline AI analysis (YOLOv8 detection + CLIP zero-shot
-        //    ONDC classification + ViT second opinion) ──
-        let visionResult: any = null;
-        let visionAISuccess = false;
-        let visionTaxonomyCode = '';
-
-        // If we already have the structured JSON data from the first analysis step, 
-        // skip the heavy vision AI model to avoid massive delays!
-        if (isJsonDescription && hasRealDescription) {
-          console.log(`   ⏭️ Bypassing Vision AI & OCR (Using pre-analyzed structured data)`);
+        // Reuse pre-analyzed YOLOv11 vision metadata if present; otherwise run YOLOv11 now!
+        if (preAnalyzed && (preAnalyzed.detections?.length || preAnalyzed.colorPalette?.length || preAnalyzed.taxonomyCode)) {
+          visionAISuccess = true;
+          visionResult = {
+            success: true,
+            productName: preAnalyzed.name,
+            category: preAnalyzed.category || category,
+            subcategory: preAnalyzed.subcategory || 'General',
+            taxonomyCode: preAnalyzed.taxonomyCode || '',
+            confidence: preAnalyzed.confidence || 0.85,
+            dominantColors: preAnalyzed.dominantColors || (preAnalyzed.colorHex ? [preAnalyzed.colorHex] : []),
+            colorNames: preAnalyzed.colorNames || (preAnalyzed.color ? [preAnalyzed.color] : []),
+            colorPalette: preAnalyzed.colorPalette || [],
+            detectedObjects: preAnalyzed.detectedObjects || [],
+            detections: preAnalyzed.detections || [],
+            imageSize: preAnalyzed.imageSize,
+            engines: preAnalyzed.engines || ['yolov11'],
+            attributes: {
+              color: preAnalyzed.color,
+              colorHex: preAnalyzed.colorHex,
+              type: preAnalyzed.category,
+            },
+          };
+          aiMethod = `YOLOv11 (${visionResult.engines.join(' + ')})`;
         } else {
           try {
-            console.log(`   🔍 Analyzing with Enhanced Vision AI & OCR...`);
             const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
             const [vRes, ocrRes] = await Promise.all([
-              analyzeProductWithVision(image.buffer, hasUserDescription ? descLine : ""),
+              analyzeProductWithVision(image.buffer, hasRealDescription ? descLine : ""),
               processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
             ]);
             visionResult = vRes;
-            
-            if (ocrRes && ocrRes.success && ocrRes.rawText) {
-              const firstLine = ocrRes.rawText.split('\n')[0]?.trim() || '';
-              const words = firstLine.split(/\s+/).filter(w => w.length >= 3 && /^[A-Za-z]+$/.test(w));
-              if (words.length > 0 && visionResult.productName) {
-                const brand = words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase();
-                if (!visionResult.productName.toLowerCase().includes(brand.toLowerCase())) {
-                  visionResult.productName = `${brand} ${visionResult.productName}`;
-                  console.log(`   📝 OCR extracted brand: ${brand}`);
-                }
-              }
+            if (ocrRes?.success && ocrRes.rawText) {
+              const candidate = extractBrandCandidate(ocrRes.rawText, visionResult.productName || '');
+              if (candidate && !productBrand) productBrand = candidate;
             }
             visionAISuccess = !!visionResult.success;
-          } catch (pyError) {
-            console.log(`   ⚠️  Enhanced AI unavailable: ${(pyError as any).message}`);
+            if (visionResult.engines?.length) {
+              aiMethod = `YOLOv11 (${visionResult.engines.join(' + ')})`;
+            }
+          } catch (pyError: any) {
+            console.log(`   ⚠️ Vision AI unavailable: ${pyError.message}`);
           }
         }
 
-        // Apply the accurate vision result to the product fields.
-        // force=true -> no user description, let vision fully drive the product.
-        const applyPythonVision = (force: boolean) => {
-          const vr = visionResult;
-          const visionCat = vr.category && vr.category !== 'General' ? vr.category : '';
-          const visionConf = vr.confidence || 0;
-          console.log(`   ✅ Detected: ${vr.productName || visionCat} (${visionCat || category}) - ${(visionConf * 100).toFixed(0)}%`);
+        let productDescription = productName;
 
-          if (force && vr.productName) productName = vr.productName;
+        if (visionAISuccess && visionResult) {
+          const visionCat = visionResult.category && visionResult.category !== 'General' ? visionResult.category : '';
+          const visionConf = visionResult.confidence || 0;
 
-          if (visionCat && (force || category === 'General' || visionConf >= 0.85)) {
+          if (!hasRealDescription && visionResult.productName) {
+            productName = visionResult.productName;
+          }
+          if (visionCat && (!hasRealDescription || category === 'General' || visionConf >= 0.65)) {
             category = visionCat;
-            if (vr.taxonomyCode) visionTaxonomyCode = vr.taxonomyCode;
+            if (visionResult.subcategory) productSubcategory = visionResult.subcategory;
+            if (visionResult.taxonomyCode) visionTaxonomyCode = visionResult.taxonomyCode;
           }
-
-          if (force && vr.detectedObjects?.length) {
-            productDescription = `${vr.productName} - detected: ${vr.detectedObjects.join(', ')}`;
+          if (!productColor) {
+            productColor = visionResult.primaryColor?.name || visionResult.attributes?.color || visionResult.colorNames?.[0] || '';
           }
-          if (vr.dominantColors?.length) productColor = productColor || vr.dominantColors[0];
-          const attrs: string[] = [];
-          if (vr.attributes?.color) attrs.push(vr.attributes.color);
-          if (vr.attributes?.type) attrs.push(vr.attributes.type);
-          if (attrs.length) productAttributes = attrs.join(', ');
-
-          if (force) {
-            productConfidence = visionConf || 0.9;
-          } else if (visionCat && visionConf >= 0.85) {
-            productConfidence = Math.max(productConfidence, visionConf);
-          }
-        };
-
-        if (visionAISuccess) {
-          applyPythonVision(!hasUserDescription);
-        } else if (!hasUserDescription) {
-          // No vision + no description -> fall back to filename analysis
+          productColorHex = visionResult.primaryColor?.hex || visionResult.attributes?.colorHex || visionResult.dominantColors?.[0] || '';
+          productColorPalette = visionResult.colorPalette || [];
+        } else if (!hasRealDescription) {
           const filenameName = imageName.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' ');
           productName = filenameName.charAt(0).toUpperCase() + filenameName.slice(1);
           const fc = classifyWithConfidence(productName, '');
           category = fc.category;
           productConfidence = fc.confidence;
-          console.log(`   ⚠️  Vision unavailable, using filename: ${productName}`);
         }
 
-        // ─── Unified deterministic category correction ────────────────────────
-        // Guarantees proper mapping (e.g. "icecream" -> Food & Beverages) by
-        // overriding weak/incorrect AI classifications with a strong keyword match.
         const finalCorrection = classifyWithConfidence(productName, productAttributes);
-        if (
-          finalCorrection.category !== 'General' &&
-          (category === 'General' || finalCorrection.confidence >= 0.85)
-        ) {
+        if (finalCorrection.category !== 'General' && (category === 'General' || finalCorrection.confidence >= 0.85)) {
           category = finalCorrection.category;
         }
 
-        // Compute final confidence: blend keyword classification with vision confidence.
-        const visionConf = visionAISuccess ? (visionResult.overallConfidence || 0) : 0;
-        productConfidence = Math.max(
-          textClassification.confidence,
-          finalCorrection.confidence,
-          visionConf >= 0.7 ? visionConf : 0
-        );
-        // When we have a confident keyword classification, report 90-95% as required.
-        if (finalCorrection.category !== 'General' && productConfidence < 0.9) {
-          productConfidence = finalCorrection.confidence || 0.92;
-        }
-        // If vision succeeded and produced a real (non-General) category, ensure a
-        // reasonable floor so the catalog confidence stays in the 90-95% range.
-        if (visionAISuccess && category !== 'General' && productConfidence < 0.9) {
-          productConfidence = Math.max(productConfidence, 0.9);
-        }
+        const visionConf = visionAISuccess ? (visionResult?.confidence || 0) : 0;
+        productConfidence = Math.max(textClassification.confidence, finalCorrection.confidence, visionConf);
 
-        // Generate taxonomy code (prefer the vision-derived NIC code)
         const taxonomyCode = visionTaxonomyCode || ondcTaxonomy[category] || 'nic2004:52110';
+        if (!productSubcategory || productSubcategory === 'General') {
+          productSubcategory = category;
+        }
 
-        // Enhance product description with additional details
+        if (visionAISuccess && visionResult?.detectedObjects?.length) {
+          productDescription = `${productName} (Detected: ${visionResult.detectedObjects.join(', ')})`;
+        }
         if (productAttributes) productDescription += ` - ${productAttributes}`;
-        if (productColor) productDescription += ` (${productColor})`;
+        if (productColor) productDescription += ` in ${productColor}`;
         if (productBrand) productDescription += ` by ${productBrand}`;
-        productDescription += '. High quality product available for delivery.';
+        productDescription += '. High quality product available for ONDC delivery.';
 
-        // Build attributes object
-        const attributesObj: Record<string, any> = {};
-        if (productAttributes) attributesObj.variant = productAttributes;
-        if (productColor) attributesObj.color = productColor;
-        if (productBrand) attributesObj.brand = productBrand;
-        if (productSize) attributesObj.size = productSize;
-
-        // Calculate realistic specs based on category
-        const specs = estimateProductSpecs(category, productPrice);
-        const estimatedMrp = productPrice > 0 ? productPrice : 0;
-        const estimatedWeight = Math.round(specs.weight * (0.9 + Math.random() * 0.2));
-        const estimatedDims = {
-          length: Math.round(specs.dimensions.length * (0.9 + Math.random() * 0.2)),
-          width: Math.round(specs.dimensions.width * (0.9 + Math.random() * 0.2)),
-          height: Math.round(specs.dimensions.height * (0.9 + Math.random() * 0.2)),
-          unit: specs.dimensions.unit
+        const attributesObj: Record<string, any> = {
+          ...(productAttributes ? { variant: productAttributes } : {}),
+          ...(productColor ? { color: productColor } : {}),
+          ...(productColorHex ? { colorHex: productColorHex } : {}),
+          ...(productColorPalette.length ? { colorPalette: productColorPalette } : {}),
+          ...(visionResult?.dominantColors?.length ? { dominantColors: visionResult.dominantColors } : {}),
+          ...(visionResult?.colorNames?.length ? { colorNames: visionResult.colorNames } : {}),
+          ...(productBrand ? { brand: productBrand } : {}),
+          ...(productSize ? { size: productSize } : {}),
+          ...(visionResult?.detectedObjects?.length ? { detectedObjects: visionResult.detectedObjects } : {}),
+          ...(visionResult?.detections?.length ? { detections: visionResult.detections } : {}),
         };
+
+        const specs = estimateProductSpecs(category, productPrice);
+        const estimatedMrp = productPrice > 0 ? Math.round(productPrice * specs.mrpMultiplier) : 0;
+        const estimatedWeight = Math.round(specs.weight);
+        const estimatedDims = specs.dimensions;
 
         const product = {
           id: productId,
           name: productName,
           description: productDescription,
-          category: category,
-          subcategory: category,
-          taxonomyCode: taxonomyCode,
+          category,
+          subcategory: productSubcategory,
+          taxonomyCode,
           price: productPrice,
           mrp: estimatedMrp,
           sku: `SKU-${productId.substring(0, 8).toUpperCase()}`,
-          hsn: '12345678',
+          hsn: hsnDefaults[category] || '999799',
           weight: estimatedWeight,
           dimensions: estimatedDims,
-          images: [image.originalname || `product-${i + 1}.jpg`],
-          tags: [productName.toLowerCase(), category.toLowerCase(), ...(productColor ? [productColor.toLowerCase()] : []), ...(productBrand ? [productBrand.toLowerCase()] : [])],
+          images: [savedImageUrl],
+          tags: [
+            productName.toLowerCase(),
+            category.toLowerCase(),
+            ...(productSubcategory && productSubcategory !== category ? [productSubcategory.toLowerCase()] : []),
+            ...(productColor ? [productColor.toLowerCase().replace(/\s+/g, '-')] : []),
+            ...(productBrand ? [productBrand.toLowerCase()] : [])
+          ],
           inStock: true,
-          stockQuantity: Math.floor(Math.random() * 20) + 5,
-          rating: 4.0 + Math.random(),
-          ondcCompliant: productPrice > 0,
+          stockQuantity: 25,
+          rating: 4.5,
+          ondcCompliant: productPrice > 0 && taxonomyCode.startsWith('nic2004:'),
           attributes: attributesObj,
-          confidence: productConfidence,
-          aiMethod: aiMethod
+          detections: visionResult?.detections || [],
+          imageSize: visionResult?.imageSize,
+          confidence: Math.round(productConfidence * 1000) / 1000,
+          aiMethod,
+          visionEngines: visionResult?.engines || [],
         };
 
-        // Save to database if available
         if (pool) {
           try {
             await pool.query(
@@ -852,28 +740,27 @@ export const generateProducts: RequestHandler = async (req, res) => {
                 JSON.stringify({
                   attributes: product.attributes,
                   generatedAt: new Date().toISOString(),
-                  ai_analysis: visionAISuccess ? {
+                  ai_analysis: {
                     confidence: product.confidence,
                     method: aiMethod,
-                    version: '2.0-enhanced'
-                  } : null
-                })
+                    detections: product.detections,
+                    imageSize: product.imageSize,
+                    engines: product.visionEngines,
+                    version: '3.0-yolov11',
+                  },
+                }),
               ]
             );
-            console.log(`Saved product ${i + 1} to database: ${product.name}`);
           } catch (dbError: any) {
             console.error(`Failed to save product ${i + 1} to database:`, dbError.message);
           }
         }
 
         generatedProducts.push(product);
-
-        // Send progress chunk
         const progress = Math.round(((i + 1) / images.length) * 100);
         res.write(JSON.stringify({ progress }) + '\n');
       }
 
-      // Update onboarding progress
       if (pool && generatedProducts.length > 0) {
         try {
           await pool.query(
@@ -896,25 +783,13 @@ export const generateProducts: RequestHandler = async (req, res) => {
         }
       }
 
-      // Calculate summary with realistic values
       const categories = [...new Set(generatedProducts.map(p => p.category))];
+      const enginesUsed = [...new Set(generatedProducts.flatMap(p => p.visionEngines || []))].sort();
+      const processingMethod = enginesUsed.length ? `YOLOv11 (${enginesUsed.join(' + ')})` : 'Keyword classifier';
       const totalInventoryValue = generatedProducts.reduce((sum, p) => sum + (p.price * p.stockQuantity), 0);
       const totalCatalogValue = generatedProducts.reduce((sum, p) => sum + p.price, 0);
-      const avgPrice = generatedProducts.length > 0
-        ? totalCatalogValue / generatedProducts.length
-        : 0;
-      const avgStock = generatedProducts.length > 0
-        ? generatedProducts.reduce((sum, p) => sum + p.stockQuantity, 0) / generatedProducts.length
-        : 0;
-
-      console.log(`\n========================================`);
-      console.log(`Generated ${generatedProducts.length} products successfully!`);
-      console.log(`Categories: ${categories.join(', ')}`);
-      console.log(`Total Catalog Value: Rs ${totalCatalogValue.toLocaleString('en-IN')} (sum of all product prices)`);
-      console.log(`Total Inventory Value: Rs ${totalInventoryValue.toLocaleString('en-IN')} (price × stock)`);
-      console.log(`Average Price: Rs ${Math.round(avgPrice)}`);
-      console.log(`Average Stock: ${Math.round(avgStock)} units per product`);
-      console.log(`========================================\n`);
+      const avgPrice = generatedProducts.length > 0 ? totalCatalogValue / generatedProducts.length : 0;
+      const avgStock = generatedProducts.length > 0 ? generatedProducts.reduce((sum, p) => sum + p.stockQuantity, 0) / generatedProducts.length : 0;
 
       res.write(JSON.stringify({
         type: 'result',
@@ -922,15 +797,16 @@ export const generateProducts: RequestHandler = async (req, res) => {
         products: generatedProducts,
         summary: {
           totalProducts: generatedProducts.length,
-          categories: categories,
-          totalCatalogValue: totalCatalogValue,
-          totalInventoryValue: totalInventoryValue,
+          categories,
+          totalCatalogValue,
+          totalInventoryValue,
+          estimatedValue: totalInventoryValue,
           averagePrice: Math.round(avgPrice),
           averageStock: Math.round(avgStock),
           aiProcessingUsed: true,
-          processingMethod: 'Enhanced Vision (YOLOv8 + CLIP + ViT)'
+          processingMethod
         },
-        message: `Successfully generated ${generatedProducts.length} products using Enhanced Vision AI (YOLOv8 + CLIP + ViT)`,
+        message: `Successfully generated ${generatedProducts.length} products using ${processingMethod}`,
         nextStep: '/taxonomy-mapping'
       }) + '\n');
       res.end();
@@ -953,62 +829,56 @@ function estimateProductSpecs(category: string, price: number): { weight: number
 
   switch (category) {
     case 'Electronics & Appliances':
-      multiplier = 1.25;
-      if (price > 10000) {
-        weight = 2500;
-        dims = { length: 40, width: 30, height: 5, unit: 'cm' };
-      } else {
-        weight = 200;
-        dims = { length: 10, width: 8, height: 4, unit: 'cm' };
-      }
+      multiplier = 1.2;
+      weight = price > 10000 ? 2200 : 250;
+      dims = price > 10000 ? { length: 38, width: 28, height: 5, unit: 'cm' } : { length: 12, width: 9, height: 4, unit: 'cm' };
       break;
     case 'Fashion & Lifestyle':
-      multiplier = 1.4;
-      weight = 300;
-      dims = { length: 35, width: 25, height: 2, unit: 'cm' };
+      multiplier = 1.3;
+      weight = 350;
+      dims = { length: 32, width: 24, height: 4, unit: 'cm' };
       break;
     case 'Food & Beverages':
-      multiplier = 1.15;
+      multiplier = 1.1;
       weight = 500;
       dims = { length: 15, width: 15, height: 8, unit: 'cm' };
       break;
     case 'Home & Garden':
-      multiplier = 1.35;
-      if (price > 5000) {
-        weight = 5000;
-        dims = { length: 80, width: 60, height: 40, unit: 'cm' };
-      } else {
-        weight = 800;
-        dims = { length: 20, width: 20, height: 20, unit: 'cm' };
-      }
+      multiplier = 1.25;
+      weight = price > 5000 ? 4500 : 750;
+      dims = price > 5000 ? { length: 70, width: 50, height: 35, unit: 'cm' } : { length: 20, width: 18, height: 18, unit: 'cm' };
       break;
     case 'Books & Media':
-      multiplier = 1.2;
+      multiplier = 1.15;
       weight = 350;
-      dims = { length: 20, width: 14, height: 3, unit: 'cm' };
+      dims = { length: 21, width: 14, height: 3, unit: 'cm' };
       break;
     case 'Sports & Fitness':
-      multiplier = 1.3;
-      if (price > 1000) {
-        weight = 1200;
-        dims = { length: 60, width: 20, height: 10, unit: 'cm' };
-      } else {
-        weight = 400;
-        dims = { length: 15, width: 15, height: 15, unit: 'cm' };
-      }
-      break;
-    case 'Automotive':
-      multiplier = 1.3;
-      weight = 1500;
-      dims = { length: 25, width: 25, height: 15, unit: 'cm' };
-      break;
-    case 'Toys & Games':
-      multiplier = 1.3;
-      weight = 600;
-      dims = { length: 25, width: 25, height: 10, unit: 'cm' };
+      multiplier = 1.25;
+      weight = price > 1000 ? 1100 : 400;
+      dims = price > 1000 ? { length: 55, width: 20, height: 10, unit: 'cm' } : { length: 16, width: 16, height: 16, unit: 'cm' };
       break;
   }
   return { weight, dimensions: dims, mrpMultiplier: multiplier };
+}
+
+function extractBrandCandidate(rawText: string, productName: string): string {
+  const firstLine = (rawText || '').split('\n')[0]?.trim() || '';
+  if (!firstLine) return '';
+
+  const words = firstLine
+    .split(/\s+/)
+    .map(w => w.replace(/[^A-Za-z]/g, ''))
+    .filter(w => w.length >= 3 && w.length <= 24);
+
+  for (const word of words) {
+    if (word === word.toUpperCase() && word.length <= 5) continue;
+    if (!/^[A-Z][a-z]+$/.test(word) && !/^[a-z]{3,}$/.test(word)) continue;
+    const candidate = word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    if (productName.toLowerCase().includes(candidate.toLowerCase())) continue;
+    return candidate;
+  }
+  return '';
 }
 
 export const analyzeBatchImages: RequestHandler = async (req, res) => {
@@ -1023,38 +893,63 @@ export const analyzeBatchImages: RequestHandler = async (req, res) => {
         return res.status(400).json({ success: false, error: "No images provided" });
       }
 
-      // Enable streaming JSON lines response
       res.setHeader('Content-Type', 'application/x-ndjson');
       res.setHeader('Transfer-Encoding', 'chunked');
 
-      console.log(`Analyzing batch of ${images.length} images...`);
+      console.log(`Analyzing batch of ${images.length} images with YOLOv11...`);
 
       for (let i = 0; i < images.length; i++) {
         const image = images[i];
+        const imageUrl = await saveProductImage(image.buffer, image.originalname || `product-${i + 1}.jpg`);
+
         let detectedName = "";
-        
+        let detectedBrand = "";
+        let detectedColor = "";
+        let detectedColorHex = "";
+        let colorPalette: any[] = [];
+        let dominantColors: string[] = [];
+        let colorNames: string[] = [];
+        let detectedOther = "";
+        let category = "General";
+        let subcategory = "General";
+        let taxonomyCode = "nic2004:52110";
+        let ondcDomain = "ONDC:RET10";
+        let confidence = 0;
+        let detections: any[] = [];
+        let detectedObjects: string[] = [];
+        let imageSize: any = null;
+        let engines: string[] = [];
+
         try {
           const { analyzeProductWithVision, processDocumentWithEnhancedOCR } = await import('../services/enhancedAIService.js');
           const [visionResult, ocrResult] = await Promise.all([
-             analyzeProductWithVision(image.buffer, ""),
-             processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
+            analyzeProductWithVision(image.buffer, ""),
+            processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE')
           ]);
 
-          if (visionResult && visionResult.success && visionResult.productName) {
-            if (ocrResult && ocrResult.success && ocrResult.rawText) {
-              const firstLine = ocrResult.rawText.split('\n')[0]?.trim() || '';
-              const words = firstLine.split(/\s+/).filter(w => w.length >= 3 && /^[A-Za-z]+$/.test(w));
-              if (words.length > 0) {
-                const brand = words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase();
-                if (!visionResult.productName.toLowerCase().includes(brand.toLowerCase())) {
-                  visionResult.productName = `${brand} ${visionResult.productName}`;
-                }
-              }
+          if (visionResult && visionResult.success) {
+            detectedName = visionResult.productName || "";
+            detectedBrand = extractBrandCandidate(ocrResult?.rawText || '', detectedName);
+            detectedColor = visionResult.primaryColor?.name || visionResult.attributes?.color || "";
+            detectedColorHex = visionResult.primaryColor?.hex || visionResult.attributes?.colorHex || "";
+            colorPalette = visionResult.colorPalette || [];
+            dominantColors = visionResult.dominantColors || [];
+            colorNames = visionResult.colorNames || [];
+            category = visionResult.category || "General";
+            subcategory = visionResult.subcategory || "General";
+            taxonomyCode = visionResult.taxonomyCode || "nic2004:52110";
+            ondcDomain = visionResult.ondcDomain || "ONDC:RET10";
+            confidence = visionResult.confidence || 0;
+            detections = visionResult.detections || [];
+            detectedObjects = visionResult.detectedObjects || [];
+            imageSize = visionResult.imageSize || null;
+            engines = visionResult.engines || [];
+            if (detectedObjects.length > 0) {
+              detectedOther = detectedObjects.join(', ');
             }
-            detectedName = visionResult.productName;
           }
-        } catch (e) {
-          console.warn(`Vision AI failed for image ${i+1}:`, (e as Error).message);
+        } catch (e: any) {
+          console.warn(`YOLOv11 Vision failed for image ${i + 1}:`, e.message);
         }
 
         if (!detectedName) {
@@ -1066,11 +961,25 @@ export const analyzeBatchImages: RequestHandler = async (req, res) => {
           id: i + 1,
           name: detectedName,
           price: '',
-          color: '',
-          brand: '',
-          other: ''
+          color: detectedColor,
+          colorHex: detectedColorHex,
+          colorPalette,
+          dominantColors,
+          colorNames,
+          brand: detectedBrand,
+          other: detectedOther,
+          category,
+          subcategory,
+          taxonomyCode,
+          ondcDomain,
+          confidence,
+          detections,
+          detectedObjects,
+          imageSize,
+          imageUrl,
+          engines,
         };
-        
+
         const progress = Math.round(((i + 1) / images.length) * 100);
         res.write(JSON.stringify({ progress, item }) + '\n');
       }

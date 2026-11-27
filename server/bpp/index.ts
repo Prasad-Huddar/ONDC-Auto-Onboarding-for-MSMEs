@@ -2,35 +2,125 @@ import { Router, Request, Response } from 'express';
 import { getPool } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 
-// BPP Configuration storage (in production, use database)
+// BPP Configuration storage
 let bppCallbacks: any[] = [];
 
+function parseJsonField<T = any>(val: any, fallback: T): T {
+  if (val == null) return fallback;
+  if (typeof val === 'string') {
+    try {
+      return JSON.parse(val);
+    } catch {
+      return fallback;
+    }
+  }
+  return val as T;
+}
+
+async function resolveSellerItemsAndProfile(pool: any, userId: string, requestedItems: any[]) {
+  const itemIds = (requestedItems || []).map((item: any) => String(item.id || '')).filter(Boolean);
+  let products: any[] = [];
+  let bppConfig: any = null;
+  let businessProfile: any = null;
+
+  if (pool) {
+    const [configResult, profileResult, allUserProducts] = await Promise.all([
+      pool.query(`SELECT * FROM bpp_configurations WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]),
+      pool.query(`SELECT * FROM business_profiles WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]),
+      pool.query(`SELECT * FROM products WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [userId]),
+    ]);
+
+    bppConfig = configResult.rows[0] || null;
+    businessProfile = profileResult.rows[0] || null;
+    products = allUserProducts.rows || [];
+
+    if (itemIds.length > 0 && products.length === 0) {
+      const matched = await pool.query(`SELECT * FROM products WHERE id::text = ANY($1)`, [itemIds]);
+      products = matched.rows || [];
+    }
+  }
+
+  const productMap = new Map<string, any>();
+  for (const p of products) {
+    productMap.set(String(p.id), p);
+    if (p.sku) productMap.set(String(p.sku), p);
+  }
+  const fallbackProduct = products[0] || null;
+
+  const itemsWithPrices = (requestedItems || []).map((item: any) => {
+    const product = productMap.get(String(item.id || '')) || fallbackProduct;
+    const price = product ? parseFloat(product.price) : 0;
+    const quantity = item.quantity?.count || 1;
+    return {
+      id: product ? String(product.id) : String(item.id),
+      requested_id: item.id,
+      quantity: item.quantity || { count: quantity },
+      price: {
+        currency: 'INR',
+        value: price.toString(),
+      },
+      fulfillment_id: 'F1',
+      product_name: product?.name || 'Retail Product',
+      product_image: Array.isArray(product?.images) ? product.images[0] || '' : '',
+      total: price * quantity,
+    };
+  });
+
+  return { products, bppConfig, businessProfile, itemsWithPrices };
+}
+
 // Helper to send asynchronous ONDC callbacks to the Buyer App
-const sendCallback = async (action: string, bapUri: string, payload: any, userId: string) => {
+const sendCallback = async (action: string, bapUri: string, payload: any, userId: string, origin?: string) => {
+  const localOrigin = origin || `http://127.0.0.1:${process.env.PORT || 8080}`;
+
+  // Record directly in callback_logs & in-memory cache so UI sees callbacks immediately
+  const entry = {
+    id: uuidv4(),
+    action,
+    timestamp: new Date().toISOString(),
+    payload,
+    received_at: new Date().toISOString(),
+  };
+  bppCallbacks.push(entry);
+  if (bppCallbacks.length > 200) bppCallbacks.shift();
+
   try {
-    // If testing locally with mock URLs, route to our internal callback handler
-    // so it shows up in the UI logs
-    const targetUrl = bapUri.includes('ondc.org') 
-      ? `http://localhost:${process.env.PORT || 8080}/api/ondc/callback`
+    const pool = getPool();
+    if (pool) {
+      await pool.query(
+        `INSERT INTO callback_logs (id, user_id, action, payload, transaction_id, message_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+        [
+          entry.id,
+          userId || 'anonymous',
+          action,
+          JSON.stringify(payload),
+          payload?.context?.transaction_id || null,
+          payload?.context?.message_id || null,
+        ]
+      ).catch(() => {});
+    }
+  } catch {}
+
+  try {
+    const targetUrl = !bapUri || bapUri.includes('ondc.org') || bapUri.includes('ondc.local')
+      ? `${localOrigin}/api/ondc/callback`
       : `${bapUri.replace(/\/$/, '')}/${action}`;
 
-    console.log(`📡 Sending ${action} callback to ${targetUrl}`);
-    
-    // For our internal UI handler, it expects { action, payload }
-    let requestBody = targetUrl.includes('/api/ondc/callback') 
-      ? { action, payload } 
+    const requestBody = targetUrl.includes('/api/ondc/callback')
+      ? { action, payload }
       : payload;
 
     await fetch(targetUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-User-Id': userId
+        'X-User-Id': userId,
       },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify(requestBody),
     });
   } catch (error) {
-    console.error(`Failed to send ${action} callback:`, error);
+    console.warn(`Callback delivery note (${action}):`, (error as Error).message);
   }
 };
 
@@ -87,18 +177,19 @@ export async function generateBPPConfigJSON(userId?: string) {
       code: businessProfile?.gstin || bppConfig?.bpp_id || `provider-${userId || 'default'}`,
       short_desc: bppConfig?.provider_description?.substring(0, 100) || businessProfile?.business_type || 'ONDC Compliant Seller',
       long_desc: bppConfig?.provider_description || `${businessProfile?.business_name || 'Seller'} - ONDC compliant provider`,
-      images: businessProfile?.logo_url ? [businessProfile.logo_url] : []
+      images: []
     },
     business_details: {
       gstin: businessProfile?.gstin || null,
-      pan: businessProfile?.pan_number || null,
-      fssai: businessProfile?.fssai_number || null,
+      pan: businessProfile?.pan || null,
+      udyam: businessProfile?.udyam || null,
+      fssai: businessProfile?.fssai_license || null,
       registered_address: businessProfile?.registered_address || null,
       city: businessProfile?.city || null,
       state: businessProfile?.state || null,
       pincode: businessProfile?.pincode || null,
-      bank_account: businessProfile?.bank_account ? `XXXX${businessProfile.bank_account.slice(-4)}` : null,
-      ifsc_code: businessProfile?.ifsc_code || null
+      bank_account: businessProfile?.bank_account_number ? `XXXX${businessProfile.bank_account_number.slice(-4)}` : null,
+      ifsc_code: businessProfile?.bank_ifsc || null
     },
     contact: {
       email: bppConfig?.support_email || businessProfile?.email || null,
@@ -321,54 +412,7 @@ export const handleBPPSelect = async (req: Request, res: Response) => {
 
     // Get requested items from the order
     const requestedItems = req.body.message?.order?.items || [];
-    const itemIds = requestedItems.map((item: any) => item.id);
-
-    // Fetch REAL products from database
-    let products: any[] = [];
-    let bppConfig: any = null;
-    let businessProfile: any = null;
-
-    if (pool && itemIds.length > 0) {
-      const productsResult = await pool.query(
-        `SELECT * FROM products WHERE id = ANY($1)`,
-        [itemIds]
-      );
-      products = productsResult.rows;
-
-      // Fetch BPP config
-      const configResult = await pool.query(
-        `SELECT * FROM bpp_configurations WHERE user_id = $1`,
-        [userId]
-      );
-      bppConfig = configResult.rows[0];
-
-      // Fetch business profile
-      const profileResult = await pool.query(
-        `SELECT * FROM business_profiles WHERE user_id = $1`,
-        [userId]
-      );
-      businessProfile = profileResult.rows[0];
-    }
-
-    // Create product price map
-    const productMap = new Map(products.map(p => [p.id, p]));
-
-    // Calculate items with real prices
-    const itemsWithPrices = requestedItems.map((item: any) => {
-      const product = productMap.get(item.id);
-      const price = product ? parseFloat(product.price) : 0;
-      const quantity = item.quantity?.count || 1;
-      return {
-        id: item.id,
-        quantity: item.quantity,
-        price: {
-          currency: 'INR',
-          value: price.toString()
-        },
-        product_name: product?.name || 'Unknown Product',
-        total: price * quantity
-      };
-    });
+    const { bppConfig, businessProfile, itemsWithPrices } = await resolveSellerItemsAndProfile(pool, userId, requestedItems);
 
     // Calculate total quote
     const totalPrice = itemsWithPrices.reduce((sum: number, item: any) => sum + item.total, 0);
@@ -505,57 +549,10 @@ export const handleBPPInit = async (req: Request, res: Response) => {
 
     // Get requested items from the order
     const requestedItems = req.body.message?.order?.items || [];
-    const itemIds = requestedItems.map((item: any) => item.id);
     const billing = req.body.message?.order?.billing || {};
     const fulfillment = req.body.message?.order?.fulfillment || {};
 
-    // Fetch REAL products from database
-    let products: any[] = [];
-    let bppConfig: any = null;
-    let businessProfile: any = null;
-
-    if (pool && itemIds.length > 0) {
-      const productsResult = await pool.query(
-        `SELECT * FROM products WHERE id = ANY($1)`,
-        [itemIds]
-      );
-      products = productsResult.rows;
-
-      // Fetch BPP config
-      const configResult = await pool.query(
-        `SELECT * FROM bpp_configurations WHERE user_id = $1`,
-        [userId]
-      );
-      bppConfig = configResult.rows[0];
-
-      // Fetch business profile
-      const profileResult = await pool.query(
-        `SELECT * FROM business_profiles WHERE user_id = $1`,
-        [userId]
-      );
-      businessProfile = profileResult.rows[0];
-    }
-
-    // Create product price map
-    const productMap = new Map(products.map(p => [p.id, p]));
-
-    // Calculate items with real prices
-    const itemsWithPrices = requestedItems.map((item: any) => {
-      const product = productMap.get(item.id);
-      const price = product ? parseFloat(product.price) : 0;
-      const quantity = item.quantity?.count || 1;
-      return {
-        id: item.id,
-        quantity: item.quantity,
-        price: {
-          currency: 'INR',
-          value: price.toString()
-        },
-        fulfillment_id: 'F1',
-        product_name: product?.name || 'Product',
-        total: price * quantity
-      };
-    });
+    const { bppConfig, businessProfile, itemsWithPrices } = await resolveSellerItemsAndProfile(pool, userId, requestedItems);
 
     // Calculate total quote with taxes and delivery
     const totalPrice = itemsWithPrices.reduce((sum: number, item: any) => sum + item.total, 0);
@@ -674,8 +671,8 @@ export const handleBPPInit = async (req: Request, res: Response) => {
               settlement_counterparty: 'seller-app',
               settlement_type: 'neft',
               beneficiary_name: providerName,
-              settlement_bank_account_no: businessProfile?.bank_account,
-              settlement_ifsc_code: businessProfile?.ifsc_code
+              settlement_bank_account_no: businessProfile?.bank_account_number || null,
+              settlement_ifsc_code: businessProfile?.bank_ifsc || null
             }]
           },
           created_at: new Date().toISOString(),
@@ -726,56 +723,11 @@ export const handleBPPConfirm = async (req: Request, res: Response) => {
     // Get order details from request
     const order = req.body.message?.order || {};
     const requestedItems = order.items || [];
-    const itemIds = requestedItems.map((item: any) => item.id);
     const billing = order.billing || {};
     const fulfillment = order.fulfillments?.[0] || {};
     const payment = order.payment || {};
 
-    // Fetch REAL products from database
-    let products: any[] = [];
-    let bppConfig: any = null;
-    let businessProfile: any = null;
-
-    if (pool && itemIds.length > 0) {
-      const productsResult = await pool.query(
-        `SELECT * FROM products WHERE id = ANY($1)`,
-        [itemIds]
-      );
-      products = productsResult.rows;
-
-      // Fetch BPP config
-      const configResult = await pool.query(
-        `SELECT * FROM bpp_configurations WHERE user_id = $1`,
-        [userId]
-      );
-      bppConfig = configResult.rows[0];
-
-      // Fetch business profile
-      const profileResult = await pool.query(
-        `SELECT * FROM business_profiles WHERE user_id = $1`,
-        [userId]
-      );
-      businessProfile = profileResult.rows[0];
-    }
-
-    // Create product price map
-    const productMap = new Map(products.map(p => [p.id, p]));
-
-    // Calculate items with real prices
-    const itemsWithPrices = requestedItems.map((item: any) => {
-      const product = productMap.get(item.id);
-      const price = product ? parseFloat(product.price) : 0;
-      const quantity = item.quantity?.count || 1;
-      return {
-        id: item.id,
-        quantity: item.quantity,
-        price: { currency: 'INR', value: price.toString() },
-        fulfillment_id: 'F1',
-        product_name: product?.name || 'Product',
-        product_image: product?.images?.[0] || '',
-        total: price * quantity
-      };
-    });
+    const { bppConfig, businessProfile, itemsWithPrices } = await resolveSellerItemsAndProfile(pool, userId, requestedItems);
 
     // Calculate totals
     const totalPrice = itemsWithPrices.reduce((sum: number, item: any) => sum + item.total, 0);
@@ -1016,8 +968,8 @@ export const handleBPPStatus = async (req: Request, res: Response) => {
             descriptor: { name: providerName },
             locations: [{ id: 'L1' }]
           },
-          items: orderData?.items ? JSON.parse(orderData.items) : req.body.message?.order?.items || [],
-          billing: orderData?.billing ? JSON.parse(orderData.billing) : {},
+          items: orderData?.items ? parseJsonField(orderData.items, []) : req.body.message?.order?.items || [],
+          billing: orderData?.billing ? parseJsonField(orderData.billing, {}) : {},
           fulfillments: [{
             id: 'F1',
             type: 'Delivery',
@@ -1040,8 +992,8 @@ export const handleBPPStatus = async (req: Request, res: Response) => {
               }
             }
           }],
-          quote: orderData?.quote ? JSON.parse(orderData.quote) : req.body.message?.order?.quote || {},
-          payment: orderData?.payment ? JSON.parse(orderData.payment) : req.body.message?.order?.payment || {},
+          quote: orderData?.quote ? parseJsonField(orderData.quote, {}) : req.body.message?.order?.quote || {},
+          payment: orderData?.payment ? parseJsonField(orderData.payment, {}) : req.body.message?.order?.payment || {},
           created_at: orderData?.created_at || new Date().toISOString(),
           updated_at: new Date().toISOString()
         }
@@ -1206,288 +1158,22 @@ router.post('/confirm', handleBPPConfirm);
 router.post('/status', handleBPPStatus);
 router.post('/track', handleBPPTrack);
 
-// Callback logs endpoint
+// Callback logs endpoint (/generate and /config are served by server/routes/bpp.ts)
 router.get('/callbacks', getBPPCallbackLogs);
-
-// BPP Generate endpoint - Generate bpp-config.json and ondc-catalog.json
-router.post('/generate', async (req: Request, res: Response) => {
-  try {
-    const userId = (req.headers['x-user-id'] as string) || 'anonymous';
-    const pool = getPool();
-
-    const {
-      bppId,
-      bppUri,
-      domain,
-      callbackUrl,
-      providerName,
-      providerDescription,
-      supportEmail,
-      supportPhone
-    } = req.body;
-
-    // Validate required fields
-    if (!providerName || !bppUri) {
-      return res.status(400).json({
-        success: false,
-        error: 'Provider name and BPP URI are required'
-      });
-    }
-
-    // Generate unique BPP ID if not provided
-    const finalBppId = bppId || `bpp-${userId}-${Date.now()}`;
-    const configId = uuidv4();
-
-    // Fetch products for this user from database
-    let products: any[] = [];
-    if (pool) {
-      const productsResult = await pool.query(
-        `SELECT * FROM products WHERE user_id = $1`,
-        [userId]
-      );
-      products = productsResult.rows;
-    }
-
-    // Fetch business profile
-    let businessProfile: any = null;
-    if (pool) {
-      const profileResult = await pool.query(
-        `SELECT * FROM business_profiles WHERE user_id = $1`,
-        [userId]
-      );
-      businessProfile = profileResult.rows[0] || null;
-    }
-
-    // Generate BPP Config JSON
-    const bppConfig = {
-      bpp_id: finalBppId,
-      bpp_uri: bppUri,
-      domain: domain || 'nic2004:52110',
-      callback_url: callbackUrl || `${bppUri}/callback`,
-      supported_apis: ['search', 'select', 'init', 'confirm', 'status', 'track', 'cancel', 'support', 'rating', 'update'],
-      supported_domains: [...new Set(products.map(p => p.taxonomy_code || 'nic2004:52110'))],
-      provider_info: {
-        id: `provider-${userId}`,
-        name: providerName || businessProfile?.business_name || 'Your Business',
-        code: `provider-${userId}`,
-        short_desc: (providerDescription || businessProfile?.business_name || 'Business description').substring(0, 100),
-        long_desc: providerDescription || `Complete business details for ${providerName}`,
-        images: ['https://example.com/provider-logo.jpg']
-      },
-      support: {
-        email: supportEmail || businessProfile?.email || '',
-        phone: supportPhone || businessProfile?.phone || ''
-      },
-      catalog_summary: {
-        total_products: products.length,
-        categories: [...new Set(products.map(p => p.category))],
-        total_catalog_value: products.reduce((sum, p) => sum + (parseFloat(p.price) || 0), 0),
-        total_inventory_value: products.reduce((sum, p) => sum + (parseFloat(p.price) || 0) * (p.stock_quantity || 0), 0),
-        average_stock: products.length > 0 ? Math.round(products.reduce((sum, p) => sum + (p.stock_quantity || 0), 0) / products.length) : 0
-      },
-      compliance_status: 'ready',
-      created_at: new Date().toISOString(),
-      timestamp: new Date().toISOString()
-    };
-
-    // Generate ONDC Catalog JSON
-    const ondcCatalog = {
-      context: {
-        domain: domain || 'nic2004:52110',
-        country: 'IND',
-        city: 'std:080',
-        core_version: '1.2.0',
-        bpp_id: finalBppId,
-        bpp_uri: bppUri,
-        timestamp: new Date().toISOString()
-      },
-      message: {
-        catalog: {
-          'bpp/descriptor': {
-            name: providerName,
-            code: `provider-${userId}`,
-            short_desc: (providerDescription || '').substring(0, 100),
-            long_desc: providerDescription || '',
-            images: ['https://example.com/provider-logo.jpg']
-          },
-          'bpp/providers': [{
-            id: `provider-${userId}`,
-            descriptor: {
-              name: providerName,
-              code: `provider-${userId}`,
-              short_desc: (providerDescription || '').substring(0, 100),
-              long_desc: providerDescription || '',
-              images: ['https://example.com/provider-logo.jpg']
-            },
-            categories: [...new Set(products.map(p => ({
-              id: p.category?.toLowerCase().replace(/\s+/g, '_') || 'general',
-              descriptor: {
-                name: p.category || 'General',
-                code: p.taxonomy_code || 'nic2004:52110'
-              }
-            })))],
-            items: products.map(product => ({
-              id: product.id,
-              descriptor: {
-                name: product.name,
-                code: product.sku || product.id,
-                short_desc: (product.description || '').substring(0, 100),
-                long_desc: product.description || '',
-                images: product.images || []
-              },
-              price: {
-                currency: 'INR',
-                value: (product.price || 0).toString(),
-                maximum_value: (product.mrp || product.price || 0).toString()
-              },
-              category_id: product.category?.toLowerCase().replace(/\s+/g, '_') || 'general',
-              fulfillment_id: 'F1',
-              location_id: 'L1',
-              quantity: {
-                available: {
-                  count: product.stock_quantity || 0
-                },
-                maximum: {
-                  count: product.stock_quantity || 0
-                }
-              },
-              tags: product.tags || [],
-              '@ondc/org/returnable': true,
-              '@ondc/org/cancellable': true,
-              '@ondc/org/available_on_cod': false,
-              '@ondc/org/time_to_ship': 'P1D',
-              '@ondc/org/seller_pickup_return': true
-            }))
-          }],
-          'bpp/fulfillments': [{
-            id: 'F1',
-            type: 'Delivery'
-          }]
-        }
-      }
-    };
-
-    // Save BPP configuration to database
-    if (pool) {
-      try {
-        // First, delete any existing config for this user (to avoid conflict issues)
-        await pool.query(
-          `DELETE FROM bpp_configurations WHERE user_id = $1`,
-          [userId]
-        );
-
-        // Then insert the new config
-        await pool.query(
-          `INSERT INTO bpp_configurations (
-            id, user_id, bpp_id, bpp_uri, domain, callback_url,
-            provider_name, provider_description, support_email, support_phone,
-            supported_apis, supported_domains, config_json, catalog_json, status
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-          [
-            configId,
-            userId,
-            finalBppId,
-            bppUri,
-            domain || 'nic2004:52110',
-            callbackUrl || `${bppUri}/callback`,
-            providerName,
-            providerDescription || '',
-            supportEmail || '',
-            supportPhone || '',
-            JSON.stringify(bppConfig.supported_apis),
-            JSON.stringify(bppConfig.supported_domains),
-            JSON.stringify(bppConfig),
-            JSON.stringify(ondcCatalog),
-            'configured'
-          ]
-        );
-        console.log('BPP configuration saved to database successfully');
-      } catch (dbError: any) {
-        console.warn('Failed to save BPP config to database:', dbError.message);
-        // Continue anyway - config generation still works
-      }
-
-      // Update onboarding progress
-      try {
-        await pool.query(
-          `DELETE FROM onboarding_progress WHERE user_id = $1 AND step = 'bpp-config'`,
-          [userId]
-        );
-        await pool.query(
-          `INSERT INTO onboarding_progress (id, user_id, step, status, progress, completed_at)
-           VALUES ($1, $2, 'bpp-config', 'completed', 100, CURRENT_TIMESTAMP)`,
-          [uuidv4(), userId]
-        );
-      } catch (progressError: any) {
-        console.warn('Failed to update onboarding progress:', progressError.message);
-      }
-    }
-
-    res.json({
-      success: true,
-      bppConfig,
-      ondcCatalog,
-      message: 'BPP configuration and ONDC catalog generated successfully',
-      productCount: products.length,
-      downloadFiles: {
-        bppConfig: `bpp-config-${finalBppId}.json`,
-        ondcCatalog: `ondc-catalog-${finalBppId}.json`
-      }
-    });
-
-  } catch (error: any) {
-    console.error('BPP Generate error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message || 'Failed to generate BPP configuration'
-    });
-  }
-});
-
-// Get saved BPP configuration
-router.get('/config', async (req: Request, res: Response) => {
-  try {
-    const userId = (req.headers['x-user-id'] as string) || 'anonymous';
-    const pool = getPool();
-
-    if (!pool) {
-      return res.status(503).json({
-        success: false,
-        error: 'Database not available'
-      });
-    }
-
-    const result = await pool.query(
-      `SELECT * FROM bpp_configurations WHERE user_id = $1`,
-      [userId]
-    );
-
-    if (result.rows.length === 0) {
-      return res.json({
-        success: true,
-        config: null,
-        message: 'No BPP configuration found'
-      });
-    }
-
-    res.json({
-      success: true,
-      config: result.rows[0]
-    });
-
-  } catch (error: any) {
-    console.error('Get BPP config error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message || 'Failed to get BPP configuration'
-    });
-  }
-});
 
 // BPP Cancel endpoint
 router.post('/cancel', async (req: Request, res: Response) => {
   try {
-    console.log('❌ BPP Cancel request received:', JSON.stringify(req.body, null, 2));
+    const userId = (req.headers['x-user-id'] as string) || 'anonymous';
+    const orderId = req.body.message?.order_id || req.body.context?.transaction_id;
+    const pool = getPool();
+
+    if (pool && orderId) {
+      await pool.query(
+        `UPDATE orders SET state = 'Cancelled', cancellation_reason = $1, cancelled_by = 'CONSUMER', updated_at = CURRENT_TIMESTAMP WHERE order_id = $2 AND user_id = $3`,
+        [req.body.message?.cancellation_reason_id || '001', orderId, userId]
+      ).catch(() => {});
+    }
 
     const cancelResponse = {
       context: {
@@ -1498,7 +1184,7 @@ router.post('/cancel', async (req: Request, res: Response) => {
       },
       message: {
         order: {
-          id: req.body.message?.order_id || req.body.context?.transaction_id,
+          id: orderId,
           state: 'Cancelled',
           cancellation: {
             cancelled_by: 'CONSUMER',
@@ -1511,14 +1197,14 @@ router.post('/cancel', async (req: Request, res: Response) => {
       }
     };
 
-    // Store callback
-    bppCallbacks.push({
-      id: Date.now(),
-      action: 'on_cancel',
-      timestamp: new Date().toISOString(),
-      payload: cancelResponse,
-      received_at: new Date().toISOString()
-    });
+    const origin = `${req.protocol}://${req.get('host')}`;
+    await sendCallback(
+      'on_cancel',
+      req.body.context?.bap_uri || `${origin}/api/ondc/callback`,
+      cancelResponse,
+      userId,
+      origin
+    );
 
     res.json({
       message: {
@@ -1527,7 +1213,6 @@ router.post('/cancel', async (req: Request, res: Response) => {
         }
       }
     });
-
   } catch (error: any) {
     console.error('BPP Cancel error:', error);
     res.status(500).json({

@@ -30,6 +30,7 @@ import { ocrService } from '../services/ocrService';
 import { useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useAuth } from '../context/AuthContext';
+import { validateBusinessDocument } from '../lib/documentValidation';
 
 interface DocumentField {
   key: string;
@@ -60,6 +61,30 @@ interface Document {
 const documentTypes = [
   { value: 'OTHER', label: 'PDF Document', fields: [] },
 ];
+
+function normalizeExtractedFields(raw: any): DocumentField[] {
+  if (!Array.isArray(raw)) return [];
+
+  return raw.reduce<DocumentField[]>((acc, field: any) => {
+    if (!field || typeof field !== 'object') return acc;
+
+    const key = typeof field.key === 'string' ? field.key : typeof field.field === 'string' ? field.field : '';
+    if (!key) return acc;
+
+    acc.push({
+      key,
+      value: field.value == null ? '' : String(field.value),
+      confidence: typeof field.confidence === 'number' ? field.confidence : 0,
+      validationStatus: field.validationStatus,
+      validationMessage: field.validationMessage,
+      autoCorrected: field.autoCorrected,
+      originalValue: field.originalValue,
+      isEdited: field.isEdited,
+      isSaving: field.isSaving,
+    });
+    return acc;
+  }, []);
+}
 
 export default function BusinessDocuments() {
   const navigate = useNavigate();
@@ -260,10 +285,10 @@ export default function BusinessDocuments() {
             // Convert database documents to component format
             const loadedDocs: Document[] = docsList.map((dbDoc: any) => ({
               id: dbDoc.id,
-              name: dbDoc.file_name || 'Unknown Document',
-              type: dbDoc.document_type || 'OTHER',
+              name: dbDoc.name || dbDoc.file_name || 'Unknown Document',
+              type: (dbDoc.type || dbDoc.document_type || 'OTHER') as Document['type'],
               status: 'completed' as const,
-              extractedFields: dbDoc.extracted_fields || [],
+              extractedFields: normalizeExtractedFields(dbDoc.extracted_fields),
               ocrEngine: 'paddle' as const,
               validationResult: dbDoc.validation_result,
               progress: 100,
@@ -321,43 +346,21 @@ export default function BusinessDocuments() {
         continue;
       }
 
-      // Validate file size (max 10MB)
-      const maxSize = 10 * 1024 * 1024; // 10MB
+      // Validate file size (max 15MB)
+      const maxSize = 15 * 1024 * 1024;
       if (file.size > maxSize) {
-        toast.error(`❌ File too large: ${file.name}. Maximum size is 10MB.`);
+        toast.error(`❌ File too large: ${file.name}. Maximum size is 15MB.`);
         continue;
       }
 
-      // STRICT validation for business documents - reject non-business files immediately
+      // Reject obvious non-business academic filenames immediately, but allow
+      // real business PDFs/images regardless of filename (content validation runs after OCR).
       const fileName = file.name.toLowerCase();
-      const businessKeywords = ['gst', 'gstin', 'pan', 'udyam', 'fssai', 'license', 'licence', 'certificate', 'registration', 'business', 'shop', 'trade', 'msme', 'enterprise', 'incorporation', 'proprietor', 'partnership', 'company', 'firm', 'establishment'];
-
-      // Reject keywords that indicate non-business documents
-      const rejectKeywords = ['research', 'paper', 'thesis', 'dissertation', 'journal', 'article', 'study', 'report', 'assignment', 'project', 'essay', 'publication', 'abstract', 'literature', 'review'];
-
-      const hasRejectKeyword = rejectKeywords.some(keyword => fileName.includes(keyword));
-      if (hasRejectKeyword) {
-        toast.error(`❌ "${file.name}" appears to be a ${rejectKeywords.find(k => fileName.includes(k))} document, not a business document. Please upload GST, PAN, Udyam, FSSAI, or business license documents only.`);
+      const rejectKeywords = ['thesis', 'dissertation', 'journal', 'bibliography'];
+      const matchedReject = rejectKeywords.find(keyword => fileName.includes(keyword));
+      if (matchedReject) {
+        toast.error(`❌ "${file.name}" appears to be an academic document (${matchedReject}). Please upload GST, PAN, Udyam, FSSAI, or business license documents only.`);
         continue;
-      }
-
-      const hasBusinessKeyword = businessKeywords.some(keyword => fileName.includes(keyword));
-
-      // For PDFs, require business keywords in filename
-      if (fileName.endsWith('.pdf') && !hasBusinessKeyword) {
-        toast.error(`❌ PDF filename must contain business keywords like: GST, PAN, Udyam, FSSAI, License, Certificate, Registration, Business, etc. Please rename your file or upload a valid business document.`);
-        continue;
-      }
-
-      // For images, warn but allow with confirmation
-      if (!hasBusinessKeyword && !fileName.endsWith('.pdf')) {
-        const confirmUpload = window.confirm(
-          `⚠️ "${file.name}" doesn't contain business keywords.\n\nBusiness documents must have keywords like:\nGST, PAN, Udyam, FSSAI, License, Certificate, Registration, Business\n\nDo you want to upload it anyway?`
-        );
-        if (!confirmUpload) {
-          toast.info(`⏭️ Skipped: ${file.name}`);
-          continue;
-        }
       }
 
       const documentId = `doc-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -372,7 +375,7 @@ export default function BusinessDocuments() {
         file,
         ocrEngine: 'paddle',
         progress: 0,
-        progressMessage: 'Initializing document processing',
+        progressMessage: 'Initializing PaddleOCR document processing',
         progressStatus: 'initializing',
       };
 
@@ -381,12 +384,10 @@ export default function BusinessDocuments() {
       try {
         toast.info(`📄 Processing ${file.name} with PaddleOCR...`);
 
-        // Simple auth headers for API call
         const authHeaders = {
           'X-User-Id': userId || 'anonymous',
         };
 
-        // Subscribe to real-time progress updates
         const unsubscribeProgress = ocrService.subscribeToProgress(documentId, (progressUpdate) => {
           setDocuments(prev => prev.map(doc =>
             doc.id === documentId
@@ -400,24 +401,22 @@ export default function BusinessDocuments() {
           ));
         });
 
-        // Use real OCR service that calls backend API
-        const ocrResult = await ocrService.processDocument(file, selectedType as Document['type'], authHeaders);
+        const ocrResult = await ocrService.processDocument(file, selectedType as Document['type'], authHeaders, documentId);
 
-        // Unsubscribe from progress updates after processing is complete
         unsubscribeProgress();
 
         if (ocrResult.success) {
-          // STRICT content validation - reject non-business documents
-          const extractedText = ocrResult.extractedText || '';
-          const textLower = extractedText.toLowerCase();
+          // Evidence-based validation (see client/lib/documentValidation.ts).
+          // The previous inline check vetoed any document whose OCR text merely
+          // contained a substring like "paper", "study" or "college", which
+          // rejected valid certificates (e.g. an address on "College Road").
+          const verdict = validateBusinessDocument(
+            ocrResult.extractedText || '',
+            ocrResult.extractedFields || []
+          );
 
-          // Check for non-business content keywords
-          const nonBusinessKeywords = ['research', 'paper', 'thesis', 'dissertation', 'journal', 'article', 'abstract', 'literature', 'review', 'study', 'methodology', 'conclusion', 'references', 'bibliography', 'citation', 'author', 'university', 'college', 'department', 'faculty', 'professor', 'student'];
-          const hasNonBusinessContent = nonBusinessKeywords.some(keyword => textLower.includes(keyword));
-
-          if (hasNonBusinessContent) {
-            const foundKeyword = nonBusinessKeywords.find(k => textLower.includes(k));
-            toast.error(`❌ "${file.name}" contains "${foundKeyword}" - this appears to be an academic/research document, not a business document. Please upload GST, PAN, Udyam, FSSAI, or business license documents only.`);
+          if (!verdict.accepted && verdict.reason === 'academic-document') {
+            toast.error(`❌ "${file.name}" looks like an academic/research document (found "${verdict.evidence[0]}"). Please upload GST, PAN, Udyam, FSSAI, or business license documents only.`);
 
             setDocuments(prev => prev.filter(doc => doc.id !== documentId));
 
@@ -429,12 +428,7 @@ export default function BusinessDocuments() {
             continue;
           }
 
-          // Check for business content keywords
-          const businessContentKeywords = ['gstin', 'gst', 'pan', 'udyam', 'fssai', 'license', 'registration', 'certificate', 'business', 'enterprise', 'proprietor', 'company', 'incorporation', 'trade', 'commercial', 'taxpayer', 'tax', 'vat', 'tin'];
-          const hasBusinessContent = businessContentKeywords.some(keyword => textLower.includes(keyword));
-
-          // Require at least 3 extracted fields OR business keywords in content
-          if (!hasBusinessContent && (ocrResult.extractedFields || []).length < 3) {
+          if (!verdict.accepted) {
             toast.error(`❌ "${file.name}" does not contain business information. Please upload valid business documents (GST Certificate, PAN Card, Udyam Registration, FSSAI License, Business License, etc.).`);
 
             setDocuments(prev => prev.filter(doc => doc.id !== documentId));
@@ -447,6 +441,8 @@ export default function BusinessDocuments() {
             continue;
           }
 
+          console.log(`[BusinessDocs] ${file.name} accepted via ${verdict.reason}: ${verdict.evidence.join(', ')}`);
+
           // Use the database document ID from the OCR result
           const dbDocumentId = ocrResult.documentId || documentId;
 
@@ -456,11 +452,11 @@ export default function BusinessDocuments() {
             name: file.name,
             type: selectedType as Document['type'],
             status: 'completed' as const,
-            extractedFields: (ocrResult.extractedFields || []).map(field => ({
-              ...field,
-              originalValue: field.value, // Store original value for comparison
+            extractedFields: normalizeExtractedFields(ocrResult.extractedFields).map(f => ({
+              ...f,
+              originalValue: f.value,
               isEdited: false,
-              isSaving: false
+              isSaving: false,
             })),
             file,
             ocrEngine: 'paddle' as const,
@@ -503,7 +499,7 @@ export default function BusinessDocuments() {
         // Update workflow progress
         const updatedDocuments = documents.map(d =>
           d.id === documentId
-            ? { ...d, status: 'completed', extractedFields: ocrResult.extractedFields }
+            ? { ...d, status: 'completed', extractedFields: normalizeExtractedFields(ocrResult.extractedFields) }
             : d
         );
         const completedDocs = updatedDocuments.filter(d => d.status === 'completed').length + 1;
@@ -964,8 +960,9 @@ export default function BusinessDocuments() {
                                   'shop_name': 'Shop/Business Name'
                                 };
 
-                                const displayLabel = fieldLabels[field.key] ||
-                                  field.key.split(/[_-]/).map(word =>
+                                const rawKey = typeof field.key === 'string' ? field.key : '';
+                                const displayLabel = fieldLabels[rawKey] ||
+                                  rawKey.split(/[_-]/).filter(Boolean).map(word =>
                                     word.charAt(0).toUpperCase() + word.slice(1)
                                   ).join(' ');
 

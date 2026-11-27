@@ -1,14 +1,25 @@
 import { getPool } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
+import {
+  ONDC_TAXONOMY,
+  matchONDCTaxonomy,
+  getCategoryByCode,
+  isValidTaxonomyCode,
+  getFlattenedTaxonomyOptions,
+} from '../../shared/ondcTaxonomy.js';
 
 interface TaxonomyMapping {
   id: string;
+  user_id: string;
   product_id: string;
-  ondc_category: string;
-  ondc_subcategory: string;
-  mapped_by: string;
+  merchant_category: string;
+  ondc_category_id: string;
+  ondc_category_name: string;
+  taxonomy_code: string;
   confidence: number;
-  mapping_source: 'ai' | 'manual' | 'hybrid';
+  mapping_reason: string;
+  suggested_attributes: any;
+  alternatives: any;
   created_at: Date;
   updated_at: Date;
 }
@@ -16,6 +27,8 @@ interface TaxonomyMapping {
 interface CategoryTree {
   id: string;
   name: string;
+  code: string;
+  domain: string;
   parent_id: string | null;
   level: number;
   children: CategoryTree[];
@@ -23,10 +36,7 @@ interface CategoryTree {
 
 class TaxonomyMappingService {
   /**
-   * Map product to ONDC taxonomy using AI and manual validation
-   */
-  /**
-   * Map product to ONDC taxonomy using AI and manual validation
+   * Map a product in DB to ONDC taxonomy using AI/semantic matcher or manual override.
    */
   async mapProductToTaxonomy(
     productId: string,
@@ -34,430 +44,277 @@ class TaxonomyMappingService {
     suggestedCategory?: string
   ): Promise<TaxonomyMapping> {
     const pool = getPool();
+    if (!pool) throw new Error('Database not available');
 
-    try {
-      // Get product details
-      const productResult = await pool.query(
-        'SELECT * FROM products WHERE id = $1',
-        [productId]
-      );
+    const productResult = await pool.query(
+      'SELECT * FROM products WHERE id = $1',
+      [productId]
+    );
 
-      if (productResult.rows.length === 0) {
-        throw new Error('Product not found');
-      }
-
-      const product = productResult.rows[0];
-
-      // Determine category based on AI analysis or suggestion
-      let ondcCategory: string;
-      let ondcSubcategory: string;
-      let taxonomyCode: string;
-      let confidence: number;
-      let mappingSource: 'ai' | 'manual' | 'hybrid';
-
-      if (suggestedCategory) {
-        // Manual mapping - expects "taxonomyCode" or "Category/Subcategory"
-        if (suggestedCategory.startsWith('nic2004:')) {
-          taxonomyCode = suggestedCategory;
-          ondcCategory = 'Mapped'; // Can fetch name if needed
-          ondcSubcategory = 'Mapped';
-        } else {
-          const parts = suggestedCategory.split('/');
-          ondcCategory = parts[0] || 'General';
-          ondcSubcategory = parts[1] || 'General';
-          taxonomyCode = 'nic2004:52110'; // Default if code not provided
-        }
-        confidence = 1.0;
-        mappingSource = 'manual';
-      } else {
-        // AI-based mapping using product analysis
-        const aiResult = await this.performAIMapping(product);
-        ondcCategory = aiResult.category;
-        ondcSubcategory = aiResult.subcategory;
-        taxonomyCode = aiResult.taxonomyCode;
-        confidence = aiResult.confidence;
-        mappingSource = 'ai';
-      }
-
-      // Create mapping record
-      const mappingId = uuidv4();
-      const mapping: TaxonomyMapping = {
-        id: mappingId,
-        product_id: productId,
-        ondc_category: ondcCategory,
-        ondc_subcategory: ondcSubcategory,
-        mapped_by: userId,
-        confidence,
-        mapping_source: mappingSource,
-        created_at: new Date(),
-        updated_at: new Date()
-      };
-
-      // Save to database
-      await pool.query(
-        `INSERT INTO taxonomy_mappings (
-          id, product_id, ondc_category, ondc_subcategory, 
-          mapped_by, confidence, mapping_source, created_at, updated_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          mapping.id,
-          mapping.product_id,
-          mapping.ondc_category,
-          mapping.ondc_subcategory,
-          mapping.mapped_by,
-          mapping.confidence,
-          mapping.mapping_source,
-          mapping.created_at,
-          mapping.updated_at
-        ]
-      );
-
-      // Update product with taxonomy info AND taxonomy_code
-      await pool.query(
-        `UPDATE products SET 
-          category = $1, 
-          subcategory = $2,
-          taxonomy_code = $3,
-          updated_at = NOW()
-        WHERE id = $4`,
-        [ondcCategory, ondcSubcategory, taxonomyCode, productId]
-      );
-
-      console.log(`✅ Product ${productId} mapped to ${taxonomyCode} (${ondcCategory})`);
-      return mapping;
-    } catch (error: any) {
-      console.error('❌ Error mapping product to taxonomy:', error);
-      throw error;
+    if (productResult.rows.length === 0) {
+      throw new Error('Product not found');
     }
+
+    const product = productResult.rows[0];
+    const metadata = typeof product.metadata === 'string'
+      ? JSON.parse(product.metadata || '{}')
+      : (product.metadata || {});
+    const detectedObjects = metadata?.attributes?.detectedObjects || [];
+
+    let ondcCategory: string;
+    let ondcSubcategory: string;
+    let taxonomyCode: string;
+    let ondcDomain: string;
+    let hsnCode: string;
+    let confidence: number;
+    let reasoning: string;
+    let suggestedAttributes: string[] = [];
+    let alternatives: any[] = [];
+
+    if (suggestedCategory) {
+      if (suggestedCategory.startsWith('nic2004:')) {
+        taxonomyCode = suggestedCategory;
+        const matchedName = getCategoryByCode(taxonomyCode) || product.category || 'Retail';
+        const parts = matchedName.split(' - ');
+        ondcCategory = parts[0] || 'Retail';
+        ondcSubcategory = parts[1] || parts[0] || 'General Merchandise';
+        ondcDomain = ONDC_TAXONOMY[ondcCategory]?.domain || 'ONDC:RET10';
+        hsnCode = ONDC_TAXONOMY[ondcCategory]?.hsn || product.hsn || '999799';
+      } else {
+        const parts = suggestedCategory.split('/');
+        ondcCategory = parts[0] || 'Retail';
+        ondcSubcategory = parts[1] || parts[0] || 'General';
+        taxonomyCode = ONDC_TAXONOMY[ondcCategory]?.code || 'nic2004:52110';
+        ondcDomain = ONDC_TAXONOMY[ondcCategory]?.domain || 'ONDC:RET10';
+        hsnCode = ONDC_TAXONOMY[ondcCategory]?.hsn || product.hsn || '999799';
+      }
+      confidence = 1.0;
+      reasoning = `Manually mapped to ${ondcCategory} (${taxonomyCode}).`;
+    } else {
+      const aiResult = await this.performAIMapping({
+        ...product,
+        detectedObjects,
+      });
+      ondcCategory = aiResult.category;
+      ondcSubcategory = aiResult.subcategory;
+      taxonomyCode = aiResult.taxonomyCode;
+      ondcDomain = aiResult.ondcDomain || 'ONDC:RET10';
+      hsnCode = aiResult.hsnCode || product.hsn || '999799';
+      confidence = aiResult.confidence;
+      reasoning = aiResult.reasoning || 'AI semantic taxonomy match';
+      suggestedAttributes = aiResult.suggestedAttributes || [];
+      alternatives = aiResult.alternatives || [];
+    }
+
+    const mappingId = uuidv4();
+    const mapping: TaxonomyMapping = {
+      id: mappingId,
+      user_id: userId,
+      product_id: productId,
+      merchant_category: product.category || 'General',
+      ondc_category_id: ondcDomain,
+      ondc_category_name: `${ondcCategory} - ${ondcSubcategory}`,
+      taxonomy_code: taxonomyCode,
+      confidence,
+      mapping_reason: reasoning,
+      suggested_attributes: suggestedAttributes,
+      alternatives,
+      created_at: new Date(),
+      updated_at: new Date(),
+    };
+
+    await pool.query(
+      `INSERT INTO taxonomy_mappings (
+        id, user_id, product_id, merchant_category, ondc_category_id,
+        ondc_category_name, taxonomy_code, confidence, mapping_reason,
+        suggested_attributes, alternatives, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, NOW(), NOW())
+      ON CONFLICT (user_id, product_id) DO UPDATE SET
+        merchant_category = EXCLUDED.merchant_category,
+        ondc_category_id = EXCLUDED.ondc_category_id,
+        ondc_category_name = EXCLUDED.ondc_category_name,
+        taxonomy_code = EXCLUDED.taxonomy_code,
+        confidence = EXCLUDED.confidence,
+        mapping_reason = EXCLUDED.mapping_reason,
+        suggested_attributes = EXCLUDED.suggested_attributes,
+        alternatives = EXCLUDED.alternatives,
+        updated_at = NOW()`,
+      [
+        mapping.id,
+        mapping.user_id,
+        mapping.product_id,
+        mapping.merchant_category,
+        mapping.ondc_category_id,
+        mapping.ondc_category_name,
+        mapping.taxonomy_code,
+        mapping.confidence,
+        mapping.mapping_reason,
+        JSON.stringify(mapping.suggested_attributes),
+        JSON.stringify(mapping.alternatives),
+      ]
+    );
+
+    await pool.query(
+      `UPDATE products SET
+        category = $1,
+        subcategory = $2,
+        taxonomy_code = $3,
+        hsn = COALESCE(NULLIF(hsn, '12345678'), $4),
+        updated_at = NOW()
+      WHERE id = $5`,
+      [ondcCategory, ondcSubcategory, taxonomyCode, hsnCode, productId]
+    );
+
+    return mapping;
   }
 
   /**
-   * Perform AI-based category mapping
+   * Perform realistic multi-signal ONDC category mapping.
    */
   public async performAIMapping(product: any): Promise<{
     category: string;
     subcategory: string;
     taxonomyCode: string;
+    ondcDomain: string;
+    hsnCode: string;
+    gstRate: number;
     confidence: number;
-    reasoning?: string;
+    reasoning: string;
+    suggestedAttributes: string[];
+    alternatives: any[];
   }> {
-    try {
-      const { huggingfaceNLPService } = await import('./huggingfaceNLPService.js');
+    const metadata = typeof product.metadata === 'string'
+      ? JSON.parse(product.metadata || '{}')
+      : (product.metadata || {});
+    const tags = Array.isArray(product.tags) ? product.tags : [];
+    const detectedObjects = Array.isArray(product.detectedObjects)
+      ? product.detectedObjects
+      : (metadata?.attributes?.detectedObjects || []);
 
-      // Real ONDC Taxonomy Mapping (NIC-2004) - Expanded for Production Use
-      // Normalize common spelling variants so "icecream" matches "ice cream"
-      const normalize = (s: string) =>
-        (s || '').toLowerCase()
-          .replace(/ice[- ]?cream/g, 'ice cream')
-          .replace(/non[- ]?veg/g, 'non-veg')
-          .replace(/e[- ]?commerce/g, 'ecommerce');
-      const productName = normalize(product.name || '');
-      const productDescription = normalize(product.description || '');
-      const inputCategory = normalize(product.category || '');
+    const match = matchONDCTaxonomy({
+      name: product.name || '',
+      description: product.description || '',
+      category: product.category || '',
+      subcategory: product.subcategory || '',
+      tags,
+      detectedObjects,
+    });
 
-      // Production-grade mapping logic: Keywords -> [Category, Subcategory, NIC Code]
-      const categoryMap: [string[], string, string, string][] = [
-        // Electronics
-        [['mobile', 'phone', 'smartphone', 'android', 'iphone'], 'Electronics', 'Mobiles', 'nic2004:26401'],
-        [['laptop', 'computer', 'pc', 'macbook', 'dell', 'hp', 'monitor'], 'Electronics', 'Computers', 'nic2004:26401'],
-        [['tablet', 'ipad', 'tab'], 'Electronics', 'Tablets', 'nic2004:26401'],
-        [['tv', 'television', 'smart tv', 'led tv'], 'Electronics', 'Video', 'nic2004:26401'],
-        [['audio', 'speaker', 'headphone', 'earbud', 'earphone', 'mics'], 'Electronics', 'Audio', 'nic2004:26401'],
-        [['camera', 'dslr', 'lens', 'photography'], 'Electronics', 'Cameras', 'nic2004:26401'],
-        [['fridge', 'refrigerator', 'washing machine', 'ac', 'air conditioner', 'microwave', 'oven'], 'Electronics', 'Appliances', 'nic2004:26401'],
-
-        // Fashion
-        [['shirt', 't-shirt', 'top', 'kurta', 'dress', 'clothing', 'apparel'], 'Fashion', 'Clothing', 'nic2004:14101'],
-        [['jeans', 'pant', 'trousers', 'legging', 'shorts'], 'Fashion', 'Bottomwear', 'nic2004:14101'],
-        [['saree', 'etnic', 'lengha', 'salwar'], 'Fashion', 'Ethnic Wear', 'nic2004:14101'],
-        [['shoe', 'footwear', 'sandal', 'sneaker', 'boot', 'flip flop'], 'Fashion', 'Footwear', 'nic2004:14101'],
-        [['bag', 'wallet', 'purse', 'backpack', 'handbag'], 'Fashion', 'Accessories', 'nic2004:14101'],
-        [['watch', 'smartwatch', 'analog watch'], 'Fashion', 'Watches', 'nic2004:14101'],
-        [['jewellery', 'necklace', 'earring', 'ring', 'gold', 'silver'], 'Fashion', 'Jewellery', 'nic2004:14101'],
-
-        // Grocery & Food
-        [['rice', 'wheat', 'dal', 'flour', 'atta', 'oil', 'sugar', 'salt', 'spices'], 'Grocery', 'Grains & Spices', 'nic2004:55201'],
-        [['snack', 'biscuit', 'chips', 'chocolate', 'candy', 'namkeen'], 'Grocery', 'Snacks', 'nic2004:55201'],
-        [['ice cream', 'icecream', 'ice-cream', 'kulfi', 'gelato', 'frozen dessert', 'sundae'], 'Grocery', 'Ice Cream & Desserts', 'nic2004:55201'],
-        [['cake', 'pastry', 'dessert', 'sweet', 'mithai', 'sweet', 'pudding'], 'Grocery', 'Sweets & Desserts', 'nic2004:55201'],
-        [['tea', 'coffee', 'juice', 'drink', 'beverage', 'water', 'soda'], 'Grocery', 'Beverages', 'nic2004:55201'],
-        [['fruit', 'vegetable', 'apple', 'banana', 'potato', 'onion', 'tomato'], 'Grocery', 'Fruits & Veg', 'nic2004:55201'],
-        [['milk', 'curd', 'cheese', 'butter', 'dairy', 'egg', 'yogurt'], 'Grocery', 'Dairy & Eggs', 'nic2004:55201'],
-        [['soap', 'shampoo', 'detergent', 'cleaner', 'household'], 'Grocery', 'Household', 'nic2004:55201'],
-
-        // Health & Personal Care
-        [['medicine', 'tablet', 'syrup', 'capsule', 'healthcare'], 'Health', 'Medicines', 'nic2004:20221'],
-        [['vitamin', 'supplement', 'protein', 'health food'], 'Health', 'Supplements', 'nic2004:20221'],
-        [['face wash', 'cream', 'lotion', 'makeup', 'skincare', 'cosmetic'], 'Personal Care', 'Skincare', 'nic2004:20221'],
-        [['hair oil', 'shampoo', 'conditioner', 'hair care'], 'Personal Care', 'Hair Care', 'nic2004:20221'],
-
-        // Home & Living
-        [['furniture', 'sofa', 'bed', 'chair', 'table', 'wardrobe'], 'Home', 'Furniture', 'nic2004:46411'],
-        [['bedsheet', 'curtain', 'towel', 'linen', 'cushion'], 'Home', 'Decor', 'nic2004:46411'],
-        [['cookware', 'pan', 'bottle', 'container', 'plate', 'spoon'], 'Home', 'Kitchen', 'nic2004:46411'],
-        [['light', 'bulb', 'fan', 'lamp'], 'Home', 'Electricals', 'nic2004:46411'],
-
-        // Other Categories
-        [['book', 'novel', 'textbook', 'stationery', 'pen', 'notebook'], 'Books', 'Stationery', 'nic2004:58111'],
-        [['toy', 'game', 'puzzle', 'doll', 'board game'], 'Toys', 'Games', 'nic2004:32401'],
-        [['gym', 'fitness', 'weight', 'cricket', 'football', 'yoga'], 'Sports', 'Fitness', 'nic2004:32301'],
-        [['car', 'bike', 'motor', 'helmet', 'tyre', 'lubricant'], 'Automotive', 'Parts', 'nic2004:29301'],
-        [['pet', 'dog', 'cat', 'food', 'pet care'], 'Pets', 'Pet Supplies', 'nic2004:47990'],
-      ];
-
-      // Step 1: Use HuggingFace Zero-Shot Classification for "Real" AI matching
-      const labels = [...new Set(categoryMap.map(c => c[1]))];
-
-      const nlpResult = await huggingfaceNLPService.classifyProduct(
-        product.name || '',
-        product.description || '',
-        labels
-      );
-
-      if (nlpResult.success && nlpResult.result.confidence > 0.35) {
-        const topCategory = nlpResult.result.category;
-
-        // Now find the best subcategory within this category using keyword scores
-        const categoryMatches = categoryMap.filter(c => c[1] === topCategory);
-
-        let bestSub = categoryMatches[0];
-        let maxSubScore = -1;
-
-        for (const match of categoryMatches) {
-          let score = 0;
-          for (const keyword of match[0]) {
-            if (productName.includes(keyword)) score += 5;
-            if (productDescription.includes(keyword)) score += 2;
-          }
-          if (score > maxSubScore) {
-            maxSubScore = score;
-            bestSub = match;
-          }
-        }
-
-        return {
-          category: bestSub[1],
-          subcategory: bestSub[2],
-          taxonomyCode: bestSub[3],
-          confidence: nlpResult.result.confidence,
-          reasoning: `Matched to ${topCategory}/${bestSub[2]} via ONDC AI Classifier (BART-Large-MNLI) with ${Math.round(nlpResult.result.confidence * 100)}% confidence based on product semantic analysis.`
-        };
-      }
-
-      // Step 2: Fallback to keyword matching if AI is uncertain
-      let bestMatch: [string, string, string] | null = null;
-      let maxScore = 0;
-
-      for (const [keywords, category, subcategory, code] of categoryMap) {
-        let score = 0;
-
-        if (inputCategory.includes(category.toLowerCase())) score += 10;
-
-        for (const keyword of keywords) {
-          if (productName.includes(keyword)) score += 5;
-          if (productDescription.includes(keyword)) score += 2;
-        }
-
-        if (score > maxScore) {
-          maxScore = score;
-          bestMatch = [category, subcategory, code];
-        }
-      }
-
-      if (bestMatch && maxScore > 0) {
-        // Strong, well-matched keywords map to 90-95% confidence
-        const confidence = Math.min(0.6 + (maxScore * 0.05), 0.97);
-        return {
-          category: bestMatch[0],
-          subcategory: bestMatch[1],
-          taxonomyCode: bestMatch[2],
-          confidence: parseFloat(confidence.toFixed(2)),
-          reasoning: `Categorised as ${bestMatch[0]} using heuristic keyword matching against ONDC master catalog.`
-        };
-      }
-
-      // Step 3: Global NIC-2004 Code for General Retail (nic2004:52110)
-      return {
-        category: 'General Merchandise',
-        subcategory: 'Retail',
-        taxonomyCode: 'nic2004:52110',
-        confidence: 0.2,
-        reasoning: 'Reverted to ONDC general retail taxonomy due to low classification confidence across specific categories.'
-      };
-    } catch (error) {
-      console.error('⚠️ AI mapping failed:', error);
-      return {
-        category: 'General',
-        subcategory: 'General',
-        taxonomyCode: 'nic2004:52110',
-        confidence: 0.0,
-        reasoning: 'Taxonomy mapping service encountered an internal error. Using ONDC default code.'
-      };
-    }
+    return {
+      category: match.category,
+      subcategory: match.subcategory,
+      taxonomyCode: match.taxonomyCode,
+      ondcDomain: match.ondcDomain,
+      hsnCode: match.hsnCode,
+      gstRate: match.gstRate,
+      confidence: match.confidence,
+      reasoning: match.reasoning,
+      suggestedAttributes: match.suggestedAttributes,
+      alternatives: match.alternatives,
+    };
   }
 
-  /**
-   * Get ONDC category tree
-   */
   async getCategoryTree(): Promise<CategoryTree[]> {
-    // In a real implementation, this would fetch from ONDC's official taxonomy
-    // For now, we'll return a sample tree structure
-    return [
-      {
-        id: 'electronics',
-        name: 'Electronics',
-        parent_id: null,
-        level: 0,
-        children: [
-          {
-            id: 'mobiles',
-            name: 'Mobiles',
-            parent_id: 'electronics',
-            level: 1,
-            children: []
-          },
-          {
-            id: 'computers',
-            name: 'Computers',
-            parent_id: 'electronics',
-            level: 1,
-            children: []
-          }
-        ]
-      },
-      {
-        id: 'fashion',
-        name: 'Fashion',
-        parent_id: null,
-        level: 0,
-        children: [
-          {
-            id: 'clothing',
-            name: 'Clothing',
-            parent_id: 'fashion',
-            level: 1,
-            children: []
-          },
-          {
-            id: 'footwear',
-            name: 'Footwear',
-            parent_id: 'fashion',
-            level: 1,
-            children: []
-          }
-        ]
-      },
-      {
-        id: 'home',
-        name: 'Home & Kitchen',
-        parent_id: null,
-        level: 0,
-        children: [
-          {
-            id: 'furnishing',
-            name: 'Furnishing',
-            parent_id: 'home',
-            level: 1,
-            children: []
-          }
-        ]
-      }
-    ];
+    return Object.entries(ONDC_TAXONOMY).map(([key, cat]) => ({
+      id: key.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name: cat.name,
+      code: cat.code,
+      domain: cat.domain,
+      parent_id: null,
+      level: 0,
+      children: (cat.subcategories || []).map(sub => ({
+        id: sub.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        name: sub.name,
+        code: sub.code,
+        domain: sub.domain,
+        parent_id: key.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        level: 1,
+        children: [],
+      })),
+    }));
   }
 
-  /**
-   * Get products with their taxonomy mappings
-   */
-  async getProductsWithMappings(userId: string, limit: number = 50, offset: number = 0): Promise<Array<{
+  async getTaxonomyOptions() {
+    return getFlattenedTaxonomyOptions();
+  }
+
+  async getProductsWithMappings(userId: string, limit: number = 100, offset: number = 0): Promise<Array<{
     product: any;
-    taxonomy_mapping: TaxonomyMapping | null;
+    taxonomy_mapping: any | null;
   }>> {
     const pool = getPool();
+    if (!pool) return [];
 
     const result = await pool.query(`
-      SELECT p.*, tm.*
+      SELECT
+        p.*,
+        tm.id as tm_id,
+        tm.ondc_category_id,
+        tm.ondc_category_name,
+        tm.taxonomy_code as tm_taxonomy_code,
+        tm.confidence as tm_confidence,
+        tm.mapping_reason,
+        tm.suggested_attributes,
+        tm.alternatives,
+        tm.updated_at as tm_updated_at
       FROM products p
-      LEFT JOIN taxonomy_mappings tm ON p.id = tm.product_id
+      LEFT JOIN taxonomy_mappings tm ON p.id::text = tm.product_id AND tm.user_id = p.user_id
       WHERE p.user_id = $1
       ORDER BY p.created_at DESC
       LIMIT $2 OFFSET $3
     `, [userId, limit, offset]);
 
-    return result.rows.map(row => {
-      const product = { ...row };
-      // Remove taxonomy mapping fields from product object
-      const taxonomy_mapping = {
+    return result.rows.map(row => ({
+      product: {
         id: row.id,
-        product_id: row.product_id,
-        ondc_category: row.ondc_category,
-        ondc_subcategory: row.ondc_subcategory,
-        mapped_by: row.mapped_by,
-        confidence: row.confidence,
-        mapping_source: row.mapping_source,
-        created_at: row.created_at,
-        updated_at: row.updated_at
-      };
-
-      // Clean up product object by removing taxonomy mapping fields
-      delete product.id; // This is the mapping ID, not product ID
-      delete product.product_id;
-      delete product.ondc_category;
-      delete product.ondc_subcategory;
-      delete product.mapped_by;
-      delete product.confidence;
-      delete product.mapping_source;
-
-      return { product, taxonomy_mapping };
-    });
+        name: row.name,
+        description: row.description,
+        category: row.category,
+        subcategory: row.subcategory,
+        taxonomyCode: row.taxonomy_code,
+        price: row.price,
+        hsn: row.hsn,
+      },
+      taxonomy_mapping: row.tm_id ? {
+        id: row.tm_id,
+        product_id: row.id,
+        ondc_category_id: row.ondc_category_id,
+        ondc_category_name: row.ondc_category_name,
+        taxonomy_code: row.tm_taxonomy_code,
+        confidence: Number(row.tm_confidence) || 0,
+        mapping_reason: row.mapping_reason,
+        suggested_attributes: row.suggested_attributes,
+        alternatives: row.alternatives,
+        updated_at: row.tm_updated_at,
+      } : null,
+    }));
   }
 
-  /**
-   * Get mapping by product ID
-   */
-  async getMappingByProductId(productId: string): Promise<TaxonomyMapping | null> {
+  async getMappingByProductId(productId: string): Promise<any | null> {
     const pool = getPool();
-
+    if (!pool) return null;
     const result = await pool.query(
-      'SELECT * FROM taxonomy_mappings WHERE product_id = $1 ORDER BY created_at DESC LIMIT 1',
+      'SELECT * FROM taxonomy_mappings WHERE product_id = $1 ORDER BY updated_at DESC LIMIT 1',
       [productId]
     );
-
-    return result.rows.length > 0 ? result.rows[0] : null;
+    return result.rows[0] || null;
   }
 
-  /**
-   * Update taxonomy mapping
-   */
   async updateMapping(mappingId: string, category: string, subcategory: string, confidence: number): Promise<boolean> {
     const pool = getPool();
-
+    if (!pool) return false;
     const result = await pool.query(
-      `UPDATE taxonomy_mappings 
-       SET ondc_category = $1, ondc_subcategory = $2, confidence = $3, updated_at = NOW()
-       WHERE id = $4`,
-      [category, subcategory, confidence, mappingId]
+      `UPDATE taxonomy_mappings
+       SET ondc_category_name = $1, confidence = $2, updated_at = NOW()
+       WHERE id = $3`,
+      [`${category} - ${subcategory}`, confidence, mappingId]
     );
-
     return result.rowCount !== null && result.rowCount > 0;
   }
 
-  /**
-   * Validate category against ONDC taxonomy
-   */
-  async validateCategory(category: string, subcategory: string): Promise<boolean> {
-    // In a real implementation, this would validate against ONDC's official taxonomy
-    // For now, we'll do basic validation
-
-    const validCategories = [
-      'Electronics', 'Fashion', 'Home', 'Books', 'Toys', 'Grocery', 'Healthcare', 'Sports'
-    ];
-
-    const validSubcategories = [
-      'Mobiles', 'Computers', 'Clothing', 'Footwear', 'Furnishing', 'Print Books', 'Games',
-      'Food Grains', 'Medicines', 'Fitness', 'General'
-    ];
-
-    return validCategories.includes(category) && validSubcategories.includes(subcategory);
+  async validateCategory(category: string, taxonomyCode?: string): Promise<boolean> {
+    if (taxonomyCode && isValidTaxonomyCode(taxonomyCode)) return true;
+    return Boolean(ONDC_TAXONOMY[category]);
   }
 }
 

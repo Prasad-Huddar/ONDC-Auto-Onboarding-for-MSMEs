@@ -359,9 +359,10 @@ export const testONDCEndpoint: RequestHandler = async (req, res) => {
     try {
       // ALWAYS call the local BPP endpoints so database state (like Orders) updates correctly
       const localUrl = `/api/bpp${endpoint.url}`;
-      console.log(`Testing BPP endpoint: ${localUrl} for environment: ${environment}`);
+      const baseOrigin = `${req.protocol}://${req.get('host')}`;
+      console.log(`Testing BPP endpoint: ${baseOrigin}${localUrl} for environment: ${environment}`);
 
-      const response = await fetch(`http://localhost:8080${localUrl}`, {
+      const response = await fetch(`${baseOrigin}${localUrl}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -493,14 +494,38 @@ export const runCompleteONDCFlow: RequestHandler = async (req, res) => {
 
     const transactionId = uuidv4();
     const startTime = Date.now();
+    const baseOrigin = `${req.protocol}://${req.get('host')}`;
 
-    // Execute ONDC flow: Search → Select → Init → Confirm
+    // Load real provider ID, domain, and first catalog product from Postgres
+    let realProviderId = 'P1';
+    let realDomain = 'ONDC:RET12';
+    let realItemId = uuidv4();
+    let realCity = 'std:080';
+    let realPincode = '560001';
+
+    if (pool) {
+      const [bppRes, prodRes, profileRes] = await Promise.all([
+        pool.query(`SELECT bpp_id, domain FROM bpp_configurations WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]),
+        pool.query(`SELECT id FROM products WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [userId]),
+        pool.query(`SELECT gstin, pincode, city FROM business_profiles WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]),
+      ]);
+      if (bppRes.rows[0]?.bpp_id) realProviderId = bppRes.rows[0].bpp_id;
+      else if (profileRes.rows[0]?.gstin) realProviderId = profileRes.rows[0].gstin;
+      if (bppRes.rows[0]?.domain) realDomain = bppRes.rows[0].domain;
+      if (prodRes.rows[0]?.id) realItemId = String(prodRes.rows[0].id);
+      if (profileRes.rows[0]?.pincode) realPincode = profileRes.rows[0].pincode;
+    }
+
+    // Execute full ONDC lifecycle: Search → Select → Init → Confirm → Status → Track
     const flowSteps = [
       { id: 'search', name: 'Search' },
       { id: 'select', name: 'Select' },
       { id: 'init', name: 'Init' },
-      { id: 'confirm', name: 'Confirm' }
+      { id: 'confirm', name: 'Confirm' },
+      { id: 'status', name: 'Status' },
+      { id: 'track', name: 'Track' },
     ];
+    let createdOrderId = `ORD-${Date.now()}`;
 
     for (const step of flowSteps) {
       flowResults.totalSteps++;
@@ -512,13 +537,15 @@ export const runCompleteONDCFlow: RequestHandler = async (req, res) => {
         // Generate appropriate payload for each step
         let payload: any = {
           context: {
-            domain: 'nic2004:52110',
+            domain: realDomain,
             country: 'IND',
-            city: 'std:080',
+            city: realCity,
             action: step.id,
             core_version: '1.2.0',
             bap_id: 'buyer-app.ondc.org',
-            bap_uri: 'https://buyer-app.ondc.org/protocol/v1',
+            bap_uri: `${baseOrigin}/api/ondc/callback`,
+            bpp_id: realProviderId,
+            bpp_uri: `${baseOrigin}/api/bpp`,
             transaction_id: transactionId,
             message_id: uuidv4(),
             timestamp: new Date().toISOString()
@@ -532,19 +559,18 @@ export const runCompleteONDCFlow: RequestHandler = async (req, res) => {
             payload.message = { intent: { item: { descriptor: { name: '' } } } };
             break;
           case 'select':
-            // Use valid UUID format for item ID
-            payload.message = { order: { provider: { id: 'P1' }, items: [{ id: uuidv4(), quantity: { count: 1 } }] } };
+            payload.message = { order: { provider: { id: realProviderId }, items: [{ id: realItemId, quantity: { count: 1 } }] } };
             break;
           case 'init':
             payload.message = {
               order: {
-                provider: { id: 'P1' },
-                items: [{ id: uuidv4(), quantity: { count: 1 } }],
+                provider: { id: realProviderId },
+                items: [{ id: realItemId, quantity: { count: 1 } }],
                 billing: {
-                  name: 'Test Customer',
+                  name: 'ONDC Buyer',
                   phone: '9876543210',
-                  email: 'test@example.com',
-                  address: { city: 'Bangalore', state: 'Karnataka', country: 'IND', area_code: '560001' }
+                  email: 'buyer@ondc-demo.in',
+                  address: { city: 'Hubballi', state: 'Karnataka', country: 'IND', area_code: realPincode }
                 },
                 fulfillment: {
                   end: {
@@ -558,19 +584,31 @@ export const runCompleteONDCFlow: RequestHandler = async (req, res) => {
           case 'confirm':
             payload.message = {
               order: {
-                provider: { id: 'P1' },
-                items: [{ id: uuidv4(), quantity: { count: 1 } }],
-                billing: { name: 'Test Customer', phone: '9876543210', email: 'test@example.com' },
+                id: createdOrderId,
+                provider: { id: realProviderId },
+                items: [{ id: realItemId, quantity: { count: 1 } }],
+                billing: { name: 'ONDC Buyer', phone: '9876543210', email: 'buyer@ondc-demo.in' },
                 fulfillments: [{ id: 'F1', type: 'Delivery' }],
                 payment: { type: 'ON-ORDER', status: 'PAID' }
               }
             };
             break;
+          case 'status':
+          case 'track':
+            if (pool && step.id === 'status') {
+              const ord = await pool.query(
+                `SELECT order_id FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+                [userId]
+              ).catch(() => null);
+              if (ord?.rows?.[0]?.order_id) createdOrderId = ord.rows[0].order_id;
+            }
+            payload.message = { order_id: createdOrderId };
+            break;
         }
 
         // Call the endpoint
         const localUrl = `/api/bpp${endpoint.url}`;
-        const response = await fetch(`http://localhost:8080${localUrl}`, {
+        const response = await fetch(`${baseOrigin}${localUrl}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -648,7 +686,9 @@ export const runCompleteONDCFlow: RequestHandler = async (req, res) => {
         ? `Flow failed: ${flowResults.steps.filter(s => s.status === 'FAILED').map(s => s.step + ': ' + (s.error || 'unknown')).join(', ')}`
         : null,
       debug: {
-        bppUrl: 'http://localhost:8080/api/bpp',
+        bppUrl: `${baseOrigin}/api/bpp`,
+        providerId: realProviderId,
+        itemId: realItemId,
         stepsAttempted: flowSteps.length
       }
     });
@@ -708,19 +748,19 @@ export const handleONDCallback: RequestHandler = async (req, res) => {
       return res.status(400).json({ error: "Action and payload are required" });
     }
 
-    // Save callback log
+    // Save callback log aligned to callback_logs schema
     if (pool) {
       await pool.query(
         `INSERT INTO callback_logs (
-          id, user_id, endpoint, payload, status, timestamp
-        ) VALUES ($1, $2, $3, $4, $5, $6)`,
+          id, user_id, action, payload, transaction_id, message_id, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
         [
           uuidv4(),
           userId,
           action,
           JSON.stringify(payload),
-          'received',
-          new Date().toISOString()
+          payload?.context?.transaction_id || null,
+          payload?.context?.message_id || null,
         ]
       );
     }
@@ -764,10 +804,10 @@ export const getCallbackLogs: RequestHandler = async (req, res) => {
     }
 
     const result = await pool.query(
-      `SELECT id, endpoint, payload, status, timestamp
+      `SELECT id, action, action AS endpoint, payload, transaction_id, message_id, created_at AS timestamp
        FROM callback_logs
        WHERE user_id = $1
-       ORDER BY timestamp DESC
+       ORDER BY created_at DESC
        LIMIT $2`,
       [userId, limit]
     );
@@ -823,9 +863,13 @@ export const validateONDCPayload: RequestHandler = async (req, res) => {
         }
       });
 
-      // Validate domain format
-      if (payload.context.domain && !payload.context.domain.startsWith('nic2004:')) {
-        validation.warnings.push('Domain should follow ONDC format (nic2004:xxxxx)');
+      // Validate domain format (ONDC:RET10-18 or nic2004:xxxxx)
+      if (
+        payload.context.domain &&
+        !payload.context.domain.startsWith('ONDC:') &&
+        !payload.context.domain.startsWith('nic2004:')
+      ) {
+        validation.warnings.push('Domain should follow ONDC format (ONDC:RET12 or nic2004:xxxxx)');
         validation.score -= 10;
       }
 
@@ -879,5 +923,219 @@ export const validateONDCPayload: RequestHandler = async (req, res) => {
       warnings: [],
       score: 0
     });
+  }
+};
+
+/**
+ * AI Auto-Fill Context & KPI Summary for API Testing UI
+ * GET /api/ondc/auto-fill
+ */
+export const getONDCAutoFillContext: RequestHandler = async (req, res) => {
+  try {
+    const pool = getPool();
+    const userId = (req.headers['x-user-id'] as string) || 'anonymous';
+    const baseOrigin = `${req.protocol}://${req.get('host')}`;
+
+    let profile: any = null;
+    let products: any[] = [];
+    let bppConfig: any = null;
+    let latestCompliance: any = null;
+    let latestOrder: any = null;
+    let docCount = 0;
+
+    if (pool) {
+      const [profileRes, prodRes, bppRes, compRes, orderRes, docRes] = await Promise.all([
+        pool.query(`SELECT * FROM business_profiles WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]).catch(() => null),
+        pool.query(`SELECT * FROM products WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [userId]).catch(() => null),
+        pool.query(`SELECT * FROM bpp_configurations WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]).catch(() => null),
+        pool.query(`SELECT overall_score, status FROM compliance_checks WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [userId]).catch(() => null),
+        pool.query(`SELECT order_id, state FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [userId]).catch(() => null),
+        pool.query(`SELECT COUNT(*)::int AS count FROM documents WHERE user_id = $1`, [userId]).catch(() => null),
+      ]);
+
+      profile = profileRes?.rows?.[0] || null;
+      products = prodRes?.rows || [];
+      bppConfig = bppRes?.rows?.[0] || null;
+      latestCompliance = compRes?.rows?.[0] || null;
+      latestOrder = orderRes?.rows?.[0] || null;
+      docCount = docRes?.rows?.[0]?.count || 0;
+    }
+
+    const mappedTaxonomyCount = products.filter((p) => (p.taxonomy_code || '').startsWith('nic2004:')).length;
+    const providerId = bppConfig?.bpp_id || profile?.gstin || `provider-${userId}`;
+    const providerName = bppConfig?.provider_name || profile?.business_name || 'ONDC Seller';
+    const domain = bppConfig?.domain || 'ONDC:RET12';
+    const bppUri = bppConfig?.bpp_uri || `${baseOrigin}/api/bpp`;
+    const firstProduct = products[0] || null;
+    const sampleItemId = firstProduct ? String(firstProduct.id) : 'ITEM-1';
+    const sampleOrderId = latestOrder?.order_id || `ORD-${Date.now()}`;
+    const city = profile?.city || 'Bengaluru';
+    const state = profile?.state || 'Karnataka';
+    const pincode = profile?.pincode || '560001';
+    const email = bppConfig?.support_email || profile?.email || 'support@seller.ondc.in';
+    const phone = bppConfig?.support_phone || profile?.phone || '9876543210';
+
+    const txnId = uuidv4();
+    const makeCtx = (action: string) => ({
+      domain,
+      country: 'IND',
+      city: `std:${String(pincode).slice(0, 3) || '080'}`,
+      action,
+      core_version: '1.2.0',
+      bap_id: 'buyer-app.ondc.org',
+      bap_uri: `${baseOrigin}/api/ondc/callback`,
+      bpp_id: providerId,
+      bpp_uri: bppUri,
+      transaction_id: txnId,
+      message_id: uuidv4(),
+      timestamp: new Date().toISOString(),
+    });
+
+    const payloads = {
+      search: {
+        context: makeCtx('search'),
+        message: {
+          intent: {
+            item: { descriptor: { name: firstProduct?.name ? firstProduct.name.split(' ')[0] : '' } },
+            fulfillment: { end: { location: { gps: '12.9716,77.5946', address: { area_code: pincode } } } },
+          },
+        },
+      },
+      select: {
+        context: makeCtx('select'),
+        message: {
+          order: {
+            provider: { id: providerId, locations: [{ id: 'L1' }] },
+            items: [{ id: sampleItemId, quantity: { count: 1 } }],
+            fulfillments: [{ end: { location: { gps: '12.9716,77.5946', address: { area_code: pincode } } } }],
+          },
+        },
+      },
+      init: {
+        context: makeCtx('init'),
+        message: {
+          order: {
+            provider: { id: providerId, locations: [{ id: 'L1' }] },
+            items: [{ id: sampleItemId, quantity: { count: 1 } }],
+            billing: {
+              name: profile?.owner_name || providerName,
+              phone,
+              email,
+              address: {
+                name: providerName,
+                building: 'Storefront',
+                street: profile?.registered_address || `${city} Market`,
+                locality: city,
+                city,
+                state,
+                country: 'IND',
+                area_code: pincode,
+              },
+            },
+            fulfillment: {
+              end: {
+                location: { gps: '12.9716,77.5946', address: { city, state, country: 'IND', area_code: pincode } },
+                contact: { phone, email },
+              },
+            },
+          },
+        },
+      },
+      confirm: {
+        context: makeCtx('confirm'),
+        message: {
+          order: {
+            id: sampleOrderId,
+            provider: { id: providerId },
+            items: [{ id: sampleItemId, quantity: { count: 1 } }],
+            billing: { name: profile?.owner_name || providerName, phone, email },
+            fulfillments: [{ id: 'F1', type: 'Delivery' }],
+            payment: {
+              type: 'ON-ORDER',
+              status: 'PAID',
+              params: { amount: String(firstProduct?.price || 100), currency: 'INR' },
+            },
+          },
+        },
+      },
+      status: {
+        context: makeCtx('status'),
+        message: { order_id: sampleOrderId },
+      },
+      track: {
+        context: makeCtx('track'),
+        message: { order_id: sampleOrderId },
+      },
+      cancel: {
+        context: makeCtx('cancel'),
+        message: { order_id: sampleOrderId, cancellation_reason_id: '001' },
+      },
+    };
+
+    const expectedResponses = {
+      search: {
+        context: { action: 'on_search', domain, core_version: '1.2.0' },
+        message: {
+          catalog: {
+            'bpp/providers': [
+              {
+                id: providerId,
+                descriptor: { name: providerName },
+                items: products.slice(0, 3).map((p) => ({
+                  id: p.id,
+                  descriptor: { name: p.name, short_desc: (p.description || '').slice(0, 80) },
+                  price: { currency: 'INR', value: String(p.price || 0) },
+                  category_id: p.taxonomy_code || 'nic2004:52110',
+                })),
+              },
+            ],
+          },
+        },
+      },
+      select: {
+        context: { action: 'on_select', domain, core_version: '1.2.0' },
+        message: {
+          order: {
+            provider: { id: providerId },
+            items: [{ id: sampleItemId, quantity: { count: 1 } }],
+            quote: { price: { currency: 'INR', value: String(firstProduct?.price || 0) } },
+          },
+        },
+      },
+    };
+
+    res.json({
+      success: true,
+      context: {
+        providerId,
+        providerName,
+        domain,
+        bppUri,
+        city,
+        state,
+        pincode,
+        email,
+        phone,
+        buyerName: profile?.owner_name || 'ONDC Verified Buyer',
+        buyerAddress: profile?.registered_address || `${city}, ${state} ${pincode}`,
+        selectedProductId: sampleItemId,
+        orderId: sampleOrderId,
+      },
+      kpis: {
+        documentsProcessed: docCount,
+        profileVerified: Boolean(profile?.gstin || profile?.business_name),
+        catalogProducts: products.length,
+        taxonomyMapped: mappedTaxonomyCount,
+        complianceScore: latestCompliance?.overall_score || bppConfig?.compliance_score || 0,
+        bppConfigured: Boolean(bppConfig),
+      },
+      products,
+      bppConfig,
+      payloads,
+      expectedResponses,
+    });
+  } catch (error: any) {
+    console.error('Error building auto-fill context:', error);
+    res.status(500).json({ success: false, error: error.message });
   }
 };

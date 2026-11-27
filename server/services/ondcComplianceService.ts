@@ -174,12 +174,12 @@ class ONDCComplianceService {
           case 'bank-details':
             valueToValidate = {
               account_number: businessProfile.bank_account_number,
-              ifsc_code: businessProfile.ifsc_code
+              ifsc_code: businessProfile.bank_ifsc || businessProfile.ifsc_code
             };
             break;
           case 'address-proof':
             valueToValidate = {
-              address: businessProfile.address,
+              address: businessProfile.registered_address || businessProfile.address,
               pincode: businessProfile.pincode
             };
             break;

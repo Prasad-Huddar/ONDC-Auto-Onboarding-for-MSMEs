@@ -106,14 +106,14 @@ export class DocumentValidationService {
       });
     }
 
-    // Validate entity type (character 12)
-    const entityType = normalizedValue.charAt(11);
-    if (!['P', 'C', 'H', 'F', 'A', 'T', 'B', 'G', 'L', 'J', 'P'].includes(entityType)) {
+    // Validate PAN holder entity status (4th letter of PAN = 6th character of GSTIN, index 5)
+    const entityType = normalizedValue.charAt(5);
+    if (!['P', 'C', 'H', 'F', 'A', 'T', 'B', 'G', 'L', 'J'].includes(entityType)) {
       errors.push({
         code: 'GST_INVALID_ENTITY_TYPE',
         message: 'Invalid entity type in GST',
         severity: 'error',
-        suggestion: 'Entity type should be one of: P, C, H, F, A, T, B, G, L, J, P'
+        suggestion: '4th character of PAN (6th of GSTIN) should be one of: P, C, H, F, A, T, B, G, L, J'
       });
     }
 
@@ -448,15 +448,15 @@ export class DocumentValidationService {
     // Remove any spaces or special characters
     normalizedValue = normalizedValue.replace(/[^A-Z0-9]/g, '');
 
-    // IFSC format: 4 letters + 6 alphanumeric characters (usually 6 digits)
-    const ifscPattern = /^[A-Z]{4}[0-9A-Z]{6}$/;
+    // Standard RBI IFSC format: 11 characters (4 bank letters + '0' + 6 branch alphanumeric chars)
+    const ifscPattern = /^[A-Z]{4}0[0-9A-Z]{6}$/;
 
     if (!ifscPattern.test(normalizedValue)) {
       errors.push({
         code: 'IFSC_INVALID_FORMAT',
         message: 'IFSC Code format is invalid',
         severity: 'error',
-        suggestion: 'Format should be: 4 letters + 6 alphanumeric characters',
+        suggestion: 'Format should be 11 characters: 4 letters + 0 + 6 alphanumeric characters',
         example: 'HDFC0000032'
       });
       return {

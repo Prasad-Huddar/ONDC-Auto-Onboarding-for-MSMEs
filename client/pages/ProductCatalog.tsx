@@ -106,8 +106,28 @@ interface AnalyzedItem {
   name: string;
   price: string | number;
   color: string;
+  colorHex?: string;
+  colorPalette?: Array<{ name: string; hex: string; percentage?: number }>;
+  dominantColors?: string[];
+  colorNames?: string[];
   brand: string;
   other: string;
+  category?: string;
+  subcategory?: string;
+  taxonomyCode?: string;
+  ondcDomain?: string;
+  confidence?: number;
+  detections?: Array<{
+    class: string;
+    confidence: number;
+    bbox: { x1: number; y1: number; x2: number; y2: number; width: number; height: number };
+    color?: string;
+    colorHex?: string;
+  }>;
+  detectedObjects?: string[];
+  imageSize?: { width: number; height: number } | null;
+  imageUrl?: string;
+  engines?: string[];
 }
 
 export default function ProductCatalog() {
@@ -671,9 +691,9 @@ export default function ProductCatalog() {
     setIsValidating(true);
     const errors: string[] = [];
 
-    // Check missing images - at least 10 required
-    if (productImages.length < 10) {
-      errors.push(`❌ At least 10 product images are required (currently have ${productImages.length})`);
+    // Check missing images - at least 1 required (10+ recommended for full ONDC catalog)
+    if (productImages.length < 1) {
+      errors.push('❌ At least 1 product image is required');
     }
 
     // Check image file types
@@ -993,12 +1013,12 @@ export default function ProductCatalog() {
                 </div>
 
                 <h3 className="text-xl font-semibold mb-2 text-gray-800 dark:text-white">
-                  {isDragActive ? 'Drop images to analyze!' : 'Drag & Drop Exactly 10 Product Images'}
+                  {isDragActive ? 'Drop images to analyze!' : 'Drag & Drop Product Images (YOLOv11)'}
                 </h3>
 
                 <p className="text-sm text-gray-500 max-w-xs mb-6">
                   Support for JPG, PNG, WebP. <br />
-                  Please upload exactly 10 product images.
+                  Upload 1–50 product images (10+ recommended for full catalog).
                 </p>
 
                 <Button variant={isDragActive ? "default" : "secondary"} className="pointer-events-none">
@@ -1008,17 +1028,13 @@ export default function ProductCatalog() {
                 {productImages.length > 0 && (
                   <div className="mt-8 p-3 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-purple-100 dark:border-purple-900 w-full max-w-xs animate-in fade-in slide-in-from-bottom-4">
                     <div className="flex items-center gap-3">
-                      <div className={`${productImages.length === 10 ? 'bg-green-100 dark:bg-green-900/30' : 'bg-yellow-100 dark:bg-yellow-900/30'} p-2 rounded-full`}>
-                        {productImages.length === 10 ? (
-                          <CheckCircle2 className="h-5 w-5 text-green-600" />
-                        ) : (
-                          <AlertTriangle className="h-5 w-5 text-yellow-600" />
-                        )}
+                      <div className={`${productImages.length >= 1 ? 'bg-green-100 dark:bg-green-900/30' : 'bg-yellow-100 dark:bg-yellow-900/30'} p-2 rounded-full`}>
+                        <CheckCircle2 className="h-5 w-5 text-green-600" />
                       </div>
                       <div className="text-left">
-                        <p className="font-semibold text-gray-900 dark:text-black">{productImages.length}/10 Images</p>
+                        <p className="font-semibold text-gray-900 dark:text-white">{productImages.length} Image{productImages.length === 1 ? '' : 's'} Selected</p>
                         <p className="text-xs text-gray-500">
-                          {productImages.length === 10 ? 'Ready for AI Analysis' : `Need ${10 - productImages.length} more image(s)`}
+                          {productImages.length >= 10 ? 'Ready for YOLOv11 Analysis' : 'Ready for YOLOv11 Analysis (10+ recommended)'}
                         </p>
                       </div>
                     </div>
@@ -1081,22 +1097,106 @@ export default function ProductCatalog() {
                 <div className="space-y-2">
                   <Label>Product Details</Label>
                   {analyzedItems.length > 0 ? (
-                    <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
-                      {analyzedItems.map((item, index) => (
-                        <div key={item.id} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-100 dark:border-gray-700 space-y-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-sm text-gray-500">{index + 1}.</span>
-                            <Input 
-                              value={item.name} 
-                              onChange={e => {
-                                const newItems = [...analyzedItems];
-                                newItems[index].name = e.target.value;
-                                setAnalyzedItems(newItems);
-                              }} 
-                              className="h-8 text-sm font-medium" 
-                              placeholder="Product Name"
-                            />
+                    <div className="space-y-4 max-h-[520px] overflow-y-auto pr-2">
+                      {analyzedItems.map((item, index) => {
+                        const imgSrc = item.imageUrl || (productImages[index] ? URL.createObjectURL(productImages[index]) : '');
+                        const imgW = item.imageSize?.width || 0;
+                        const imgH = item.imageSize?.height || 0;
+                        const palette = item.colorPalette || [];
+                        return (
+                        <div key={item.id} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 space-y-3">
+                          <div className="flex flex-col sm:flex-row gap-3">
+                            {imgSrc && (
+                              <div className="relative w-full sm:w-32 h-32 bg-white dark:bg-gray-900 rounded-md overflow-hidden border border-gray-200 dark:border-gray-700 flex-shrink-0">
+                                <img src={imgSrc} alt={item.name} className="w-full h-full object-contain" />
+                                {imgW > 0 && imgH > 0 && item.detections && item.detections.length > 0 && (
+                                  <svg
+                                    viewBox={`0 0 ${imgW} ${imgH}`}
+                                    preserveAspectRatio="xMidYMid meet"
+                                    className="absolute inset-0 w-full h-full pointer-events-none"
+                                  >
+                                    {item.detections.slice(0, 5).map((det, dIdx) => (
+                                      <g key={dIdx}>
+                                        <rect
+                                          x={det.bbox.x1}
+                                          y={det.bbox.y1}
+                                          width={det.bbox.width}
+                                          height={det.bbox.height}
+                                          fill="none"
+                                          stroke={det.colorHex || '#7c3aed'}
+                                          strokeWidth={Math.max(2, imgW * 0.008)}
+                                        />
+                                        <rect
+                                          x={det.bbox.x1}
+                                          y={Math.max(0, det.bbox.y1 - imgH * 0.09)}
+                                          width={Math.min(imgW - det.bbox.x1, Math.max(det.bbox.width, imgW * 0.35))}
+                                          height={imgH * 0.09}
+                                          fill={det.colorHex || '#7c3aed'}
+                                        />
+                                        <text
+                                          x={det.bbox.x1 + 4}
+                                          y={Math.max(imgH * 0.065, det.bbox.y1 - imgH * 0.025)}
+                                          fill="#ffffff"
+                                          fontSize={Math.max(12, imgH * 0.055)}
+                                          fontWeight="bold"
+                                        >
+                                          {det.class} {Math.round(det.confidence * 100)}%
+                                        </text>
+                                      </g>
+                                    ))}
+                                  </svg>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="flex-1 space-y-2">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium text-sm text-gray-500">{index + 1}.</span>
+                                <Input
+                                  value={item.name}
+                                  onChange={e => {
+                                    const newItems = [...analyzedItems];
+                                    newItems[index].name = e.target.value;
+                                    setAnalyzedItems(newItems);
+                                  }}
+                                  className="h-8 text-sm font-medium flex-1 min-w-[140px]"
+                                  placeholder="Product Name"
+                                />
+                                {item.confidence != null && item.confidence > 0 && (
+                                  <Badge className="bg-purple-100 text-purple-800 text-xs">
+                                    YOLOv11 {Math.round(item.confidence * 100)}%
+                                  </Badge>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                {item.category && (
+                                  <Badge variant="outline" className="text-xs">
+                                    {item.category} ({item.taxonomyCode || 'nic2004:52110'})
+                                  </Badge>
+                                )}
+                                {item.detectedObjects && item.detectedObjects.map((obj, oIdx) => (
+                                  <Badge key={oIdx} variant="secondary" className="text-[11px]">
+                                    {obj}
+                                  </Badge>
+                                ))}
+                              </div>
+
+                              {palette.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs text-gray-500">Colors:</span>
+                                  {palette.map((c, cIdx) => (
+                                    <span key={cIdx} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-[11px]">
+                                      <span className="w-3 h-3 rounded-full border border-gray-300" style={{ backgroundColor: c.hex }} />
+                                      <span>{c.name}</span>
+                                      {c.percentage != null && <span className="text-gray-400">{Math.round(c.percentage)}%</span>}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
+
                           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                             <Input 
                               placeholder="Color/Flavour" 
@@ -1130,7 +1230,7 @@ export default function ProductCatalog() {
                               className="h-8 text-xs" 
                             />
                             <Input 
-                              placeholder="Other" 
+                              placeholder="Detected Objects / Notes" 
                               value={item.other} 
                               onChange={e => {
                                 const newItems = [...analyzedItems];
@@ -1141,7 +1241,8 @@ export default function ProductCatalog() {
                             />
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <>
@@ -1162,21 +1263,21 @@ export default function ProductCatalog() {
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div className="flex justify-between p-2 bg-gray-50 dark:bg-gray-800 rounded">
                       <span className="text-gray-600 dark:text-gray-400">Images:</span>
-                      <span className={`font-medium ${productImages.length >= 10 ? 'text-green-600' : 'text-yellow-600'}`}>
-                        {productImages.length} {productImages.length >= 10 ? '✅' : '(min 10)'}
+                      <span className={`font-medium ${productImages.length >= 1 ? 'text-green-600' : 'text-yellow-600'}`}>
+                        {productImages.length} {productImages.length >= 1 ? '✅' : '(min 1)'}
                       </span>
                     </div>
                     <div className="flex justify-between p-2 bg-gray-50 dark:bg-gray-800 rounded">
                       <span className="text-gray-600 dark:text-gray-400">Description:</span>
-                      <span className={`font-medium ${generationInput.description.trim() ? 'text-green-600' : 'text-yellow-600'}`}>
-                        {generationInput.description.trim() ? 'Provided' : 'Optional'}
+                      <span className={`font-medium ${(generationInput.description.trim() || analyzedItems.length > 0) ? 'text-green-600' : 'text-yellow-600'}`}>
+                        {(generationInput.description.trim() || analyzedItems.length > 0) ? 'Ready' : 'Optional'}
                       </span>
                     </div>
                   </div>
                 </div>
-                {productImages.length < 10 && (
+                {productImages.length < 1 && (
                   <p className="text-sm text-red-500 text-center">
-                    Please upload at least 10 product images to generate catalog
+                    Please upload at least 1 product image to generate catalog (10+ recommended)
                   </p>
                 )}
               </CardContent>
@@ -1282,6 +1383,147 @@ export default function ProductCatalog() {
             )}
           </div>
         </div>
+
+        {/* Generated Product Catalog Grid with YOLOv11 Detections & Colors */}
+        {products.length > 0 && (
+          <Card className="mb-8">
+            <CardHeader>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Package className="h-5 w-5 text-purple-600" />
+                    Generated ONDC Product Catalog ({products.length})
+                  </CardTitle>
+                  <CardDescription>
+                    YOLOv11 object detections, perceptual color extraction, and ONDC NIC-2004 taxonomy mapping
+                  </CardDescription>
+                </div>
+                <Badge className="bg-purple-100 text-purple-800">YOLOv11 Active</Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {products.map((product: any) => {
+                  const attrs = product.attributes || {};
+                  const palette: Array<{ name: string; hex: string; percentage?: number }> = attrs.colorPalette || [];
+                  const detectedObjs: string[] = attrs.detectedObjects || [];
+                  const detections: any[] = product.detections || attrs.detections || [];
+                  const imgSize = product.imageSize;
+                  const imgSrc = product.images?.[0] || '';
+                  const colorLabel = Array.isArray(attrs.color) ? attrs.color.join(', ') : (attrs.color || '');
+
+                  return (
+                    <Card key={product.id} className="overflow-hidden border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow">
+                      <div className="relative h-48 bg-gray-100 dark:bg-gray-900 flex items-center justify-center overflow-hidden">
+                        {imgSrc && (imgSrc.startsWith('/') || imgSrc.startsWith('http') || imgSrc.startsWith('data:')) ? (
+                          <>
+                            <img src={imgSrc} alt={product.name} className="w-full h-full object-contain" />
+                            {imgSize?.width > 0 && imgSize?.height > 0 && detections.length > 0 && (
+                              <svg
+                                viewBox={`0 0 ${imgSize.width} ${imgSize.height}`}
+                                preserveAspectRatio="xMidYMid meet"
+                                className="absolute inset-0 w-full h-full pointer-events-none"
+                              >
+                                {detections.slice(0, 4).map((det: any, idx: number) => (
+                                  <g key={idx}>
+                                    <rect
+                                      x={det.bbox.x1}
+                                      y={det.bbox.y1}
+                                      width={det.bbox.width}
+                                      height={det.bbox.height}
+                                      fill="none"
+                                      stroke={det.colorHex || '#7c3aed'}
+                                      strokeWidth={Math.max(2, imgSize.width * 0.008)}
+                                    />
+                                    <rect
+                                      x={det.bbox.x1}
+                                      y={Math.max(0, det.bbox.y1 - imgSize.height * 0.09)}
+                                      width={Math.min(imgSize.width - det.bbox.x1, Math.max(det.bbox.width, imgSize.width * 0.35))}
+                                      height={imgSize.height * 0.09}
+                                      fill={det.colorHex || '#7c3aed'}
+                                    />
+                                    <text
+                                      x={det.bbox.x1 + 4}
+                                      y={Math.max(imgSize.height * 0.065, det.bbox.y1 - imgSize.height * 0.025)}
+                                      fill="#ffffff"
+                                      fontSize={Math.max(12, imgSize.height * 0.055)}
+                                      fontWeight="bold"
+                                    >
+                                      {det.class} {Math.round((det.confidence || 0) * 100)}%
+                                    </text>
+                                  </g>
+                                ))}
+                              </svg>
+                            )}
+                          </>
+                        ) : (
+                          <Package className="h-12 w-12 text-gray-400" />
+                        )}
+                        {product.confidence != null && (
+                          <Badge className="absolute top-2 right-2 bg-black/75 text-white text-xs">
+                            {Math.round(product.confidence * 100)}% AI
+                          </Badge>
+                        )}
+                      </div>
+                      <CardContent className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="font-semibold text-base line-clamp-1">{product.name}</h4>
+                          <span className="font-bold text-green-600 whitespace-nowrap">₹{product.price}</span>
+                        </div>
+                        <p className="text-xs text-gray-500 line-clamp-2">{product.description}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge variant="outline" className="text-[11px]">{product.category}</Badge>
+                          <Badge variant="secondary" className="text-[11px] font-mono">{product.taxonomyCode || 'nic2004:52110'}</Badge>
+                        </div>
+                        {(palette.length > 0 || colorLabel) && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {palette.length > 0 ? palette.slice(0, 3).map((c, idx) => (
+                              <span key={idx} className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full border border-gray-300" style={{ backgroundColor: c.hex }} />
+                                {c.name}
+                              </span>
+                            )) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800">
+                                {attrs.colorHex && <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: attrs.colorHex }} />}
+                                {colorLabel}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {detectedObjs.length > 0 && (
+                          <div className="text-[11px] text-gray-500">
+                            Objects: {detectedObjs.slice(0, 3).join(', ')}
+                          </div>
+                        )}
+                        <div className="flex gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1 text-xs"
+                            onClick={() => {
+                              setSelectedProduct(product);
+                              setShowProductDetails(true);
+                            }}
+                          >
+                            View Detections
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-xs"
+                            onClick={() => setEditingProduct(product)}
+                          >
+                            Edit
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
 
         {/* Product Details Modal */}
@@ -1418,20 +1660,38 @@ export default function ProductCatalog() {
                     {/* Attributes */}
                     {selectedProduct.attributes && (
                       <div>
-                        <Label className="text-sm font-medium">Attributes</Label>
+                        <Label className="text-sm font-medium">Detected Attributes & Colors</Label>
                         <div className="mt-2 space-y-2">
-                          {selectedProduct.attributes.color && selectedProduct.attributes.color.length > 0 && (
+                          {Array.isArray((selectedProduct.attributes as any).colorPalette) && (selectedProduct.attributes as any).colorPalette.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {(selectedProduct.attributes as any).colorPalette.map((c: any, index: number) => (
+                                <Badge key={index} variant="outline" className="text-xs flex items-center gap-1.5">
+                                  <span className="w-3 h-3 rounded-full border border-gray-300" style={{ backgroundColor: c.hex }} />
+                                  {c.name} ({c.hex})
+                                </Badge>
+                              ))}
+                            </div>
+                          ) : selectedProduct.attributes.color && (
                             <div className="flex flex-wrap gap-1">
-                              {selectedProduct.attributes.color.map((color, index) => (
+                              {(Array.isArray(selectedProduct.attributes.color) ? selectedProduct.attributes.color : [String(selectedProduct.attributes.color)]).map((color, index) => (
                                 <Badge key={index} variant="outline" className="text-xs">
-                                  {color}
+                                  Color: {color}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                          {Array.isArray((selectedProduct.attributes as any).detectedObjects) && (selectedProduct.attributes as any).detectedObjects.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {(selectedProduct.attributes as any).detectedObjects.map((obj: string, index: number) => (
+                                <Badge key={index} variant="secondary" className="text-xs">
+                                  Detected: {obj}
                                 </Badge>
                               ))}
                             </div>
                           )}
                           {selectedProduct.attributes.size && selectedProduct.attributes.size.length > 0 && (
                             <div className="flex flex-wrap gap-1">
-                              {selectedProduct.attributes.size.map((size, index) => (
+                              {(Array.isArray(selectedProduct.attributes.size) ? selectedProduct.attributes.size : [String(selectedProduct.attributes.size)]).map((size, index) => (
                                 <Badge key={index} variant="outline" className="text-xs">
                                   Size: {size}
                                 </Badge>

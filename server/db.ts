@@ -9,14 +9,20 @@ export async function connectToDatabase() {
   const connectionString = process.env.DATABASE_URL ||
     `postgresql://${process.env.DB_USER || "postgres"}:${process.env.DB_PASSWORD || "postgres"}@${process.env.DB_HOST || "localhost"}:${process.env.DB_PORT || "5432"}/${process.env.DB_NAME || "ondc"}`;
 
+  const requiresSsl = Boolean(
+    process.env.DB_SSL === "true" ||
+    connectionString.includes("supabase.co") ||
+    connectionString.includes("supabase.com") ||
+    connectionString.includes("sslmode=require") ||
+    process.env.NODE_ENV === "production"
+  );
+
   pool = new Pool({
     connectionString,
-    ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false,
+    ssl: requiresSsl ? { rejectUnauthorized: false } : false,
     max: 20,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    // Recycle connections before they can go stale, and recover automatically
-    // from server-side connection terminations instead of surfacing scary errors.
+    connectionTimeoutMillis: 15000,
     keepAlive: true,
     application_name: 'ondc_server',
   });
@@ -257,7 +263,7 @@ async function initializeSchema() {
     // BPP configurations table - stores generated BPP configs
     await client.query(`
       CREATE TABLE IF NOT EXISTS bpp_configurations (
-        id VARCHAR(255) PRIMARY KEY,
+        id VARCHAR(255) PRIMARY KEY DEFAULT gen_random_uuid()::text,
         user_id VARCHAR(255) NOT NULL UNIQUE,
         bpp_id VARCHAR(255) NOT NULL,
         bpp_uri TEXT NOT NULL,
@@ -276,6 +282,7 @@ async function initializeSchema() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      ALTER TABLE bpp_configurations ALTER COLUMN id SET DEFAULT gen_random_uuid()::text;
     `);
 
     // Orders table - stores BPP orders
@@ -323,7 +330,7 @@ async function initializeSchema() {
       CREATE INDEX IF NOT EXISTS idx_orders_order_id ON orders(order_id);
     `);
 
-    // Product Analysis table (YOLOv8 results)
+    // Product Analysis table (YOLOv11 results)
     await client.query(`
       CREATE TABLE IF NOT EXISTS product_analysis (
         id VARCHAR(255) PRIMARY KEY,
@@ -337,6 +344,34 @@ async function initializeSchema() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+    `);
+
+    // API Logs & Beckn Callbacks tables (for live API Testing & Response Viewer)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS api_logs (
+        id VARCHAR(255) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        user_id VARCHAR(255) NOT NULL,
+        endpoint VARCHAR(255) NOT NULL,
+        request_payload JSONB,
+        response_payload JSONB,
+        status VARCHAR(50) DEFAULT 'success',
+        response_time INTEGER,
+        timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS callback_logs (
+        id VARCHAR(255) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        user_id VARCHAR(255) NOT NULL,
+        action VARCHAR(50) NOT NULL,
+        payload JSONB,
+        transaction_id VARCHAR(255),
+        message_id VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_api_logs_user_id ON api_logs(user_id);
+      CREATE INDEX IF NOT EXISTS idx_callback_logs_user_id ON callback_logs(user_id);
     `);
 
     // Compliance reports table - stores full compliance check reports
@@ -406,6 +441,16 @@ async function initializeSchema() {
           ALTER TABLE business_profiles ADD COLUMN udyam VARCHAR(50);
         END IF;
       END $$;
+    `);
+
+    // User settings table - per-user preferences persisted server-side
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_settings (
+        user_id VARCHAR(255) PRIMARY KEY,
+        settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
     `);
 
     // Migration: Add missing columns to compliance_checks table

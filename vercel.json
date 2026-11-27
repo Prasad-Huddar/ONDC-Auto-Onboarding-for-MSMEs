@@ -3,6 +3,14 @@
     {
       "source": "/api/:path*",
       "destination": "https://ondc-auto-onboarding-for-msmes.onrender.com/api/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "https://ondc-auto-onboarding-for-msmes.onrender.com/uploads/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }

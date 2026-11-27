@@ -26,7 +26,6 @@ const UserProfile = lazy(() => import("./pages/UserProfile"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Analytics = lazy(() => import("./pages/Analytics"));
 const OrderManagement = lazy(() => import("./pages/OrderManagement"));
-const BPPConfig = lazy(() => import("./pages/BPPConfig"));
 const BPPConfiguration = lazy(() => import("./pages/BPPConfiguration"));
 const BPPResponseViewer = lazy(() => import("./pages/BPPResponseViewer"));
 const TaxonomyMapping = lazy(() => import("./pages/TaxonomyMapping"));
@@ -125,6 +124,7 @@ const App = () => {
                               <Route path="/support" element={<Support />} />
                               <Route path="/terms" element={<Terms />} />
                               <Route path="/how-it-works" element={<HowItWorks />} />
+                              <Route path="/demo-walkthrough" element={<HowItWorks />} />
                               <Route path="/faqs" element={<FAQs />} />
                               <Route path="/accessibility" element={<Accessibility />} />
                             </Route>

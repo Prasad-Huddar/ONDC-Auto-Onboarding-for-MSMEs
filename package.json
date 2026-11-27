@@ -22,6 +22,7 @@
     "start": "node dist/server/node-build.mjs",
     "start:bpp": "cd retail-bpp && node index.js",
     "dev:bpp": "cd retail-bpp && nodemon index.js",
+    "db:setup": "node scripts/setup-supabase.mjs",
     "test": "vitest --run",
     "format.fix": "prettier --write .",
     "typecheck": "tsc"
@@ -56,7 +57,6 @@
     "react-dropzone": "^14.3.8",
     "sharp": "^0.34.5",
     "swagger-ui-express": "^5.0.1",
-    "tesseract.js": "^6.0.1",
     "uuid": "^13.0.0",
     "zod": "^3.25.76"
   },

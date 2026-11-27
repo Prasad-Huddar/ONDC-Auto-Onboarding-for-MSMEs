@@ -97,18 +97,20 @@ export async function processDocumentWithEnhancedOCR(
 }
 
 // ─── Enhanced Vision Service ───────────────────────────────────────────────
+// Multi-model ensemble: YOLOv8 (Python/ultralytics) for bounding-box object
+// detection, COCO-SSD (TF.js) as a second detector, MobileNet v2 as a
+// whole-image classifier, and sharp for colour extraction. Every engine is
+// optional - the ensemble degrades to whatever is available.
 export async function analyzeProductWithVision(
     imageBuffer: Buffer,
     textDescription: string = '',
     candidateLabels: string[] = []
 ): Promise<any> {
-    // Delegate to the Gemini Multimodal AI service
-    // This is robust, production-ready, and highly accurate
     try {
-        const { analyzeProductWithRealAI } = await import('./realAIService.js');
-        return await analyzeProductWithRealAI(imageBuffer, textDescription);
+        const { analyzeProductImage } = await import('./productVisionService.js');
+        return await analyzeProductImage(imageBuffer, textDescription);
     } catch (err: any) {
-        console.error('[EnhancedVision] Cloud AI failed:', err.message);
+        console.error('[EnhancedVision] Product vision failed:', err.message);
         return {
             success: false,
             productName: '',
@@ -118,7 +120,9 @@ export async function analyzeProductWithVision(
             confidence: 0,
             dominantColors: [],
             detectedObjects: [],
+            detections: [],
             attributes: {},
+            engines: [],
             error: err.message
         };
     }

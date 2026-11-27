@@ -1,7 +1,7 @@
 import { useSettings } from '../context/SettingsContext';
 import { cn } from '../lib/utils';
-import ondcLight from '../../public/ONDC_light.png';
-import ondcDark from '../../public/ONDC_Logo (1).png';
+const ondcLight = '/ONDC_light.png';
+const ondcDark = '/ONDC_Logo (1).png';
 
 interface OndcLogoProps {
   className?: string;

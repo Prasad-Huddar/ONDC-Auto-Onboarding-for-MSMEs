@@ -21,6 +21,7 @@ import { useNavigate } from 'react-router-dom';
 import { useWorkflow } from '../context/WorkflowContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useAuth } from '../context/AuthContext';
+import { getFlattenedTaxonomyOptions } from '../../shared/ondcTaxonomy';
 
 interface Product {
   id: string;
@@ -106,21 +107,7 @@ const ondcTaxonomy: Record<string, string> = {
   'Other': 'nic2004:52110'
 };
 
-const ondcTaxonomyOptions = [
-  { value: 'nic2004:14101', label: 'Clothing & Accessories (nic2004:14101)' },
-  { value: 'nic2004:26401', label: 'Electronics & Appliances (nic2004:26401)' },
-  { value: 'nic2004:55201', label: 'Food & Beverages (nic2004:55201)' },
-  { value: 'nic2004:20221', label: 'Health & Personal Care (nic2004:20221)' },
-  { value: 'nic2004:46411', label: 'Home & Garden (nic2004:46411)' },
-  { value: 'nic2004:32301', label: 'Sports & Fitness (nic2004:32301)' },
-  { value: 'nic2004:29301', label: 'Automotive (nic2004:29301)' },
-  { value: 'nic2004:58111', label: 'Books & Media (nic2004:58111)' },
-  { value: 'nic2004:32401', label: 'Toys & Games (nic2004:32401)' },
-  { value: 'nic2004:47990', label: 'Pet Supplies (nic2004:47990)' },
-  { value: 'nic2004:52110', label: 'General Merchandise (nic2004:52110)' },
-  { value: 'nic2004:96000', label: 'Services (nic2004:96000)' },
-  { value: 'nic2004:31000', label: 'Manufacturing (nic2004:31000)' },
-];
+const ondcTaxonomyOptions = getFlattenedTaxonomyOptions();
 
 export default function TaxonomyMapping() {
   const navigate = useNavigate();
@@ -179,19 +166,20 @@ export default function TaxonomyMapping() {
           console.log('TaxonomyMapping: Received products:', apiProducts.length);
           console.log('TaxonomyMapping: Products:', apiProducts.map((p: any) => ({ name: p.name, taxonomyCode: p.taxonomyCode })));
 
-          // Filter to only include products with actual user data (images and descriptions)
-          const userProducts = apiProducts.filter((product: Product) => 
-            product.images && product.images.length > 0 && 
-            product.description && product.description.trim() !== ''
-          );
+          const userProducts = apiProducts.map((product: any) => ({
+            ...product,
+            confidence: product.confidence ?? product.attributes?.taxonomyConfidence,
+            subcategory: product.subcategory || product.attributes?.subcategory || '',
+            hsn: product.hsn || product.hsnCode || product.attributes?.hsnCode || '',
+          }));
 
           if (userProducts.length === 0) {
-            toast.warning('No products with images and descriptions found. Please upload product images in Product Catalog first.');
+            toast.warning('No products found in database. Please upload product images in Product Catalog first.');
             setLoading(false);
             return;
           }
 
-          console.log(`TaxonomyMapping: Found ${userProducts.length} user products with images and descriptions`);
+          console.log(`TaxonomyMapping: Loaded ${userProducts.length} products from database`);
           setProducts(userProducts);
 
           // Initialize mappings based on actual product categories
@@ -231,18 +219,19 @@ export default function TaxonomyMapping() {
         'Content-Type': 'application/json',
       };
 
-      // Get products that need taxonomy mapping (those without valid taxonomy codes)
-      const productsToMap = products.filter(product =>
-        !product.taxonomyCode || !product.taxonomyCode.startsWith('nic2004:')
+      // Map unmapped products first, or refine all loaded products with multi-signal ONDC matching
+      const unmappedOrLow = products.filter(product =>
+        !product.taxonomyCode || !product.taxonomyCode.startsWith('nic2004:') || (product.confidence ?? 0) < 0.75
       );
+      const productsToMap = unmappedOrLow.length > 0 ? unmappedOrLow : products;
 
       if (productsToMap.length === 0) {
-        toast.info('All products already have valid taxonomy codes');
+        toast.info('No products available to map');
         setIsValidating(false);
         return;
       }
 
-      toast.info(`Starting AI-powered taxonomy mapping for ${productsToMap.length} products...`);
+      toast.info(`Running ONDC NIC-2004 taxonomy mapping for ${productsToMap.length} products...`);
 
       let mappedCount = 0;
       let totalConfidence = 0;
@@ -251,12 +240,14 @@ export default function TaxonomyMapping() {
         try {
           // Construct comprehensive product context for AI analysis
           const productContext = {
+            id: product.id,
             name: product.name,
             description: product.description,
             category: product.category,
             subcategory: product.subcategory,
             price: product.price,
             tags: product.tags,
+            attributes: product.attributes,
             // Include image information for better classification
             hasImages: product.images && product.images.length > 0,
             imageCount: product.images?.length || 0
@@ -280,7 +271,7 @@ export default function TaxonomyMapping() {
             const mappingResult = await mappingResponse.json();
             
             if (mappingResult.success && mappingResult.mapping) {
-              const { ondcTaxonomyCode, confidence, category, subcategory } = mappingResult.mapping;
+              const { ondcTaxonomyCode, confidence, category, subcategory, ondcDomain, hsnCode } = mappingResult.mapping;
               
               // Save the mapping to database
               const saveResponse = await fetch('/api/compliance/taxonomy/save', {
@@ -292,7 +283,9 @@ export default function TaxonomyMapping() {
                     ondcTaxonomyCode,
                     category,
                     subcategory,
-                    confidence: confidence || 0.5, // Default confidence if not provided
+                    ondcDomain,
+                    hsnCode,
+                    confidence: confidence || 0.75,
                     merchantCategory: product.category,
                     mappingSource: 'ai_auto'
                   }
@@ -300,15 +293,20 @@ export default function TaxonomyMapping() {
               });
 
               if (saveResponse.ok) {
-                // Update local product state with new taxonomy code and confidence
+                // Update local product state with new taxonomy code, HSN, domain, and confidence
                 setProducts(prev => prev.map(p =>
                   p.id === product.id
                     ? { 
                         ...p, 
                         taxonomyCode: ondcTaxonomyCode, 
-                        confidence: confidence || 0.5,
-                        category: category,
-                        subcategory: subcategory
+                        confidence: confidence || 0.75,
+                        category: category || p.category,
+                        subcategory: subcategory || p.subcategory,
+                        hsn: hsnCode || p.hsn,
+                        attributes: {
+                          ...(p.attributes || {}),
+                          ondcDomain,
+                        } as any,
                       }
                     : p
                 ));
@@ -365,12 +363,23 @@ export default function TaxonomyMapping() {
         'Content-Type': 'application/json',
       };
 
-      // Update in backend
-      const response = await fetch(`/api/products/${productId}`, {
-        method: 'PUT',
+      const selectedOption = ondcTaxonomyOptions.find((opt) => opt.value === newTaxonomyCode);
+
+      // Persist both taxonomy mapping and product fields
+      const response = await fetch('/api/compliance/taxonomy/save', {
+        method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({
-          taxonomyCode: newTaxonomyCode
+          productId,
+          mapping: {
+            ondcTaxonomyCode: newTaxonomyCode,
+            category: selectedOption?.category,
+            subcategory: selectedOption?.subcategory,
+            ondcDomain: selectedOption?.domain,
+            hsnCode: selectedOption?.hsn,
+            confidence: 1.0,
+            mappingSource: 'manual',
+          }
         })
       });
 
@@ -378,7 +387,14 @@ export default function TaxonomyMapping() {
         // Update local state
         setProducts(prev => prev.map(product =>
           product.id === productId
-            ? { ...product, taxonomyCode: newTaxonomyCode }
+            ? {
+                ...product,
+                taxonomyCode: newTaxonomyCode,
+                category: selectedOption?.category || product.category,
+                subcategory: selectedOption?.subcategory || product.subcategory,
+                hsn: selectedOption?.hsn || product.hsn,
+                confidence: 1.0,
+              }
             : product
         ));
 
@@ -566,8 +582,8 @@ export default function TaxonomyMapping() {
                     <span className="font-medium">Taxonomy Issues Found</span>
                   </div>
                   <ul className="space-y-1 text-sm text-yellow-700 dark:text-yellow-300">
-                    {taxonomyValidation.issues.map((issue: string, index: number) => (
-                      <li key={index}>• {issue}</li>
+                    {taxonomyValidation.issues.map((issue: any, index: number) => (
+                      <li key={index}>• {typeof issue === 'string' ? issue : `${issue.productName || 'Product'}: ${issue.reason || 'Unmapped'}`}</li>
                     ))}
                   </ul>
                 </div>
@@ -666,26 +682,36 @@ export default function TaxonomyMapping() {
                         </td>
                         <td className="py-3 px-4">
                           <Badge variant="outline">{product.category}</Badge>
+                          {(product.attributes as any)?.ondcDomain && (
+                            <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">
+                              {(product.attributes as any).ondcDomain}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <Select
-                            value={product.taxonomyCode || 'nic2004:52110'}
+                            value={
+                              ondcTaxonomyOptions.some((o) => o.value === product.taxonomyCode)
+                                ? product.taxonomyCode
+                                : 'nic2004:52110'
+                            }
                             onValueChange={(value) => updateProductTaxonomy(product.id, value)}
                           >
-                            <SelectTrigger className="w-[200px]">
+                            <SelectTrigger className="w-[260px]">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                               {ondcTaxonomyOptions.map((option) => (
-                                <SelectItem key={option.value} value={option.value}>
+                                <SelectItem key={`${option.value}-${option.subcategory}`} value={option.value}>
                                   {option.label}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
                         </td>
-                        <td className="py-3 px-4">
-                          {product.taxonomyCode || '-'}
+                        <td className="py-3 px-4 font-mono text-xs">
+                          <div>{product.taxonomyCode || '-'}</div>
+                          {product.hsn && <div className="text-gray-500">HSN: {product.hsn}</div>}
                         </td>
                         <td className="py-3 px-4">
                           {(() => {

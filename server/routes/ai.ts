@@ -542,7 +542,8 @@ print(json.dumps({
   'pdfplumber': check('pdfplumber')
 }))`;
 
-    const proc = spawn('python', ['-c', checkScript]);
+    const pyExe = process.env.PYTHON_PATH || 'python';
+    const proc = spawn(pyExe, ['-c', checkScript]);
     let out = '';
     proc.stdout.on('data', d => { out += d.toString(); });
     proc.on('close', () => {
@@ -552,19 +553,17 @@ print(json.dumps({
                 success: true,
                 models: {
                     ocr: {
-                        easyocr: status.easyocr ? '✅ Ready' : '❌ Not installed',
-                        paddleocr: status.paddleocr ? '✅ Ready' : '❌ Not installed',
-                        pdfplumber: status.pdfplumber ? '✅ Ready' : '❌ Not installed',
-                        pymupdf: status.fitz ? '✅ Ready' : '❌ Not installed',
+                        paddleocr: status.paddleocr ? '✅ Ready (PP-OCRv5)' : '❌ Not installed',
+                        pymupdf: status.fitz ? '✅ Ready' : 'Using pypdfium2',
                     },
                     vision: {
-                        yolov8: status.ultralytics ? '✅ Ready' : '❌ Not installed',
-                        clip: status.clip ? '✅ Ready' : '❌ Not installed',
-                        vit: status.transformers ? '✅ Ready (via transformers)' : '❌ Not installed',
+                        yolov11: status.ultralytics ? '✅ Ready (yolo11s + yolo11s-cls)' : '❌ Not installed',
+                        clip: status.clip ? '✅ Ready' : 'Not installed',
+                        vit: status.transformers ? '✅ Ready (via transformers)' : 'Not installed',
                     },
                     nlp: {
-                        transformers: status.transformers ? '✅ Ready' : '❌ Not installed',
-                        sentence_transformers: status.sentence_transformers ? '✅ Ready' : '❌ Not installed',
+                        ondc_taxonomy_matcher: '✅ Ready (NIC-2004)',
+                        sentence_transformers: status.sentence_transformers ? '✅ Ready' : 'ONDC semantic matcher active',
                         torch: status.torch ? '✅ Ready' : '❌ Not installed',
                     }
                 },

@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getPool } from '../db.js';
-import { yolov8Service } from './yolov8Service.js';
+import { productVisionService } from './productVisionService.js';
 import { clipService } from './clipService.js';
 import { llama2Service } from './llama2Service.js';
 import { sentenceTransformerService } from './sentenceTransformerService.js';
@@ -10,11 +10,11 @@ import { sentenceTransformerService } from './sentenceTransformerService.js';
  * 
  * Integrates multiple AI models with proper backup strategies:
  * 
- * Image Processing (with backups):
- * 1. YOLOv8 (primary) - Object detection
- * 2. COCO-SSD (backup) - Object detection fallback
+ * Image Processing:
+ * 1. YOLOv11 (primary) - Object detection, fine classification & color extraction
+ * 2. CLIP (validation) - Image-text consistency
  * 3. MobileNet (backup) - Image classification fallback
- * 4. CLIP (validation) - Image-text consistency
+ * 4. COCO-SSD (backup) - Object detection fallback
  * 
  * Text Processing:
  * 1. LLaMA-2 (primary) - Product description generation
@@ -184,17 +184,17 @@ class UnifiedProductCatalogService {
         analysis?: any;
     }> {
         try {
-            // Try YOLOv8 first (primary)
-            console.log('  🎯 Trying YOLOv8...');
-            const yoloResult = await yolov8Service.analyzeProductImage(imageBuffer);
+            // Try YOLOv11 first (primary)
+            console.log('  🎯 Trying YOLOv11...');
+            const yoloResult = await productVisionService.analyzeWithYOLOv11(imageBuffer);
 
             if (yoloResult.success && yoloResult.analysis) {
-                this.processingMethods.push('YOLOv8');
-                console.log('  ✅ YOLOv8 analysis successful');
+                this.processingMethods.push('YOLOv11');
+                console.log('  ✅ YOLOv11 analysis successful');
                 return { success: true, analysis: yoloResult.analysis };
             }
 
-            console.log('  ⚠️ YOLOv8 failed, using basic image analysis');
+            console.log('  ⚠️ YOLOv11 failed, using basic image analysis');
             this.processingMethods.push('Basic Image Analysis');
 
             // Return minimal analysis

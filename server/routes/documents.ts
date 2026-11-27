@@ -1,75 +1,9 @@
 import { RequestHandler } from "express";
 import multer from "multer";
 import { processDocument, getDocumentsByUserId, getDocumentById, subscribeToProgress } from "../services/ocrService.js";
+import { upsertBusinessProfileFromFields } from "./business-docs.js";
 import { getPool } from "../db.js";
 
-// Auto-create business documents tables if they don't exist
-async function ensureDocumentTables() {
-  const pool = getPool();
-  if (!pool) return;
-  
-  try {
-    // Create business_profiles table
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS business_profiles (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR(255) NOT NULL,
-        business_name VARCHAR(255),
-        legal_name VARCHAR(255),
-        enterprise_type VARCHAR(100),
-        registration_number VARCHAR(100),
-        gstin VARCHAR(50),
-        pan VARCHAR(20),
-        udyam_number VARCHAR(50),
-        fssai_number VARCHAR(50),
-        email VARCHAR(255),
-        phone VARCHAR(50),
-        address TEXT,
-        city VARCHAR(100),
-        state VARCHAR(100),
-        pincode VARCHAR(20),
-        country VARCHAR(50) DEFAULT 'INDIA',
-        bank_name VARCHAR(255),
-        bank_account_number VARCHAR(50),
-        ifsc_code VARCHAR(20),
-        branch_name VARCHAR(255),
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-    
-    // Create documents table
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS documents (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR(255) NOT NULL,
-        document_type VARCHAR(100) NOT NULL,
-        file_name VARCHAR(500),
-        file_path TEXT,
-        file_url TEXT,
-        mime_type VARCHAR(100),
-        file_size BIGINT,
-        status VARCHAR(50) DEFAULT 'pending',
-        extracted_fields JSONB,
-        ocr_text TEXT,
-        validation_status VARCHAR(50),
-        error_message TEXT,
-        metadata JSONB,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-    
-    console.log('✅ Business document tables ensured');
-  } catch (error) {
-    console.warn('⚠️ Could not create document tables:', error);
-  }
-}
-
-// Initialize tables on module load
-ensureDocumentTables();
-
-// Extend Request to include userId and file
 declare global {
   namespace Express {
     interface Request {
@@ -81,7 +15,7 @@ declare global {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  limits: { fileSize: 15 * 1024 * 1024 },
 });
 
 export const processDocumentRoute: RequestHandler = async (req, res) => {
@@ -95,8 +29,7 @@ export const processDocumentRoute: RequestHandler = async (req, res) => {
     }
 
     try {
-      const documentType = req.body.type || "OTHER";
-      // Get userId from header (sent by frontend) or default to anonymous
+      const documentType = req.body.type || req.body.documentType || "OTHER";
       const userId = (req.headers['x-user-id'] as string) || "anonymous";
 
       const startTime = Date.now();
@@ -104,17 +37,20 @@ export const processDocumentRoute: RequestHandler = async (req, res) => {
         req.file.buffer,
         req.file.mimetype,
         documentType,
-        userId
+        userId,
+        req.file.originalname,
+        req.file.size
       );
       const processingTime = Date.now() - startTime;
 
       if (result.success) {
         res.json({
           success: true,
-          documentId: result.documentId, // Return the database document ID
+          documentId: result.documentId,
           extractedText: result.text,
           extractedFields: result.extractedFields || [],
-          confidence: result.confidence || 0.9,
+          confidence: result.confidence || 0.85,
+          ocrEngine: result.ocrEngine || 'PaddleOCR',
           processingTime,
           validationResult: result.validationResult,
         });
@@ -176,7 +112,6 @@ export const updateDocumentFieldRoute: RequestHandler = async (req, res) => {
       return res.status(500).json({ error: "Database not available" });
     }
 
-    // Get current document
     const currentDoc = await pool.query(
       `SELECT extracted_fields, type FROM documents WHERE id = $1 AND user_id = $2`,
       [documentId, userId]
@@ -188,67 +123,60 @@ export const updateDocumentFieldRoute: RequestHandler = async (req, res) => {
 
     let extractedFields = currentDoc.rows[0].extracted_fields || [];
 
-    // Ensure extractedFields is an array (handle legacy object format)
     if (extractedFields && !Array.isArray(extractedFields)) {
-      console.log("   🔄 Converting legacy object fields to array format");
-      extractedFields = Object.entries(extractedFields).map(([key, value]) => ({
+      extractedFields = Object.entries(extractedFields).map(([key, val]: [string, any]) => ({
         key,
-        value,
+        value: val && typeof val === 'object' ? String(val.value ?? '') : String(val ?? ''),
         label: key.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
-        confidence: 0.9,
-        validationStatus: 'valid'
+        confidence: val && typeof val === 'object' && typeof val.confidence === 'number' ? val.confidence : 0.9,
+        validationStatus: 'valid',
       }));
     }
 
     const documentType = currentDoc.rows[0].type;
 
-    // Find the field to update and create updated fields array
+    let found = false;
     const updatedFields = extractedFields.map((field: any) => {
       if (field.key === fieldKey) {
-        // Update the field value and reset validation status
+        found = true;
         return {
           ...field,
           value: fieldValue,
-          validationStatus: undefined, // Reset validation status for manual update
+          validationStatus: 'valid',
           validationMessage: undefined,
           isEdited: true,
-          updated_at: new Date()
+          updated_at: new Date(),
         };
       }
       return field;
     });
 
-    // Update the document
-    await pool.query(
-      `UPDATE documents SET extracted_fields = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3`,
-      [JSON.stringify(updatedFields), documentId, userId]
-    );
+    if (!found) {
+      updatedFields.push({
+        key: fieldKey,
+        value: fieldValue,
+        label: fieldKey.split('_').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
+        confidence: 1.0,
+        validationStatus: 'valid',
+        isEdited: true,
+        updated_at: new Date(),
+      });
+    }
 
-    // Re-validate the document with updated fields
     const extractedData: any = {};
     updatedFields.forEach((field: any) => {
       extractedData[field.key] = field.value;
     });
 
-    // Import and use the validation service
     const { documentValidationService } = await import("../services/documentValidationService.js");
     const newValidationResult = await documentValidationService.validateDocument(extractedData, documentType || 'OTHER');
 
-    // Update validation result
-    await pool.query(
-      `UPDATE documents SET validation_result = $1 WHERE id = $2 AND user_id = $3`,
-      [JSON.stringify(newValidationResult), documentId, userId]
-    );
-
-    // Also update individual field validation status
     const updatedFieldsWithValidation = updatedFields.map((field: any) => {
       if (field.key === fieldKey) {
-        // Find the corresponding validation result for this field
         const validationKey = field.key.toLowerCase();
         let validationStatus = 'valid';
         let validationMessage = '';
 
-        // Map field keys to validation result keys
         const validationResultKey = Object.keys(newValidationResult).find(key =>
           key.toLowerCase().includes(validationKey) ||
           validationKey.includes(key.toLowerCase().replace('number', '').replace('name', ''))
@@ -259,8 +187,6 @@ export const updateDocumentFieldRoute: RequestHandler = async (req, res) => {
           if (fieldValidation.isValid === false) {
             validationStatus = 'invalid';
             validationMessage = fieldValidation.errors?.[0]?.message || 'Field validation failed';
-          } else if (fieldValidation.isValid === true) {
-            validationStatus = 'valid';
           }
         }
 
@@ -272,6 +198,14 @@ export const updateDocumentFieldRoute: RequestHandler = async (req, res) => {
       }
       return field;
     });
+
+    await pool.query(
+      `UPDATE documents SET extracted_fields = $1::jsonb, validation_result = $2::jsonb, updated_at = NOW() WHERE id = $3 AND user_id = $4`,
+      [JSON.stringify(updatedFieldsWithValidation), JSON.stringify(newValidationResult), documentId, userId]
+    );
+
+    // Keep business_profiles in sync when the user edits any extracted field
+    await upsertBusinessProfileFromFields(userId, updatedFieldsWithValidation, 0.95);
 
     res.json({
       success: true,
@@ -299,7 +233,6 @@ export const validateDocumentRoute: RequestHandler = async (req, res) => {
       return res.status(500).json({ error: "Database not available" });
     }
 
-    // Get the document with updated fields
     const docResult = await pool.query(
       `SELECT extracted_fields FROM documents WHERE id = $1 AND user_id = $2`,
       [documentId, userId]
@@ -309,15 +242,19 @@ export const validateDocumentRoute: RequestHandler = async (req, res) => {
       return res.status(404).json({ error: "Document not found" });
     }
 
-    const extractedFields = docResult.rows[0].extracted_fields || [];
+    let extractedFields = docResult.rows[0].extracted_fields || [];
+    if (!Array.isArray(extractedFields)) {
+      extractedFields = Object.entries(extractedFields).map(([key, val]: [string, any]) => ({
+        key,
+        value: val && typeof val === 'object' ? val.value : val,
+      }));
+    }
 
-    // Convert fields array to object for validation
     const extractedData: any = {};
     extractedFields.forEach((field: any) => {
       extractedData[field.key] = field.value;
     });
 
-    // Import and use the validation service
     const { documentValidationService } = await import("../services/documentValidationService.js");
     const validationResult = await documentValidationService.validateDocument(extractedData, documentType || 'OTHER');
 
@@ -332,13 +269,11 @@ export const validateDocumentRoute: RequestHandler = async (req, res) => {
   }
 };
 
-// Route to subscribe to real-time progress updates
 export const getDocumentProgressRoute: RequestHandler = async (req, res) => {
   try {
     const { documentId } = req.params;
     const userId = (req.headers['x-user-id'] as string) || "anonymous";
 
-    // Verify document belongs to user
     const pool = getPool();
     if (pool) {
       const docResult = await pool.query(
@@ -351,34 +286,22 @@ export const getDocumentProgressRoute: RequestHandler = async (req, res) => {
       }
     }
 
-    // Set up SSE (Server-Sent Events) for real-time updates
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Connection': 'keep-alive',
       'Cache-Control': 'no-cache',
     });
 
-    // Subscribe to progress updates
     const unsubscribe = subscribeToProgress(documentId, (update) => {
       res.write(`data: ${JSON.stringify(update)}\n\n`);
     });
 
-    // Send initial progress
     res.write(`data: ${JSON.stringify({ documentId, progress: 0, status: 'started', message: 'Document processing started' })}\n\n`);
 
-    // Clean up when connection closes
-    req.on('close', () => {
-      unsubscribe();
-    });
-
-    // Clean up when connection closes
-    req.on('disconnect', () => {
-      unsubscribe();
-    });
-
+    req.on('close', () => { unsubscribe(); });
+    req.on('disconnect', () => { unsubscribe(); });
   } catch (error: any) {
     console.error("Error in progress stream:", error);
     res.status(500).json({ error: error.message });
   }
 };
-

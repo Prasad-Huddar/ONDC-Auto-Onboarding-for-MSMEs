@@ -1,370 +1,452 @@
 /**
  * Complete ONDC Taxonomy Mapping
- * Based on NIC 2004 Classification
- * Updated for ONDC v1.2.0
+ * Based on NIC 2004 Classification & ONDC Retail v1.2.0 Domains (RET10-RET18)
  */
-
-export interface TaxonomyCategory {
-    code: string;
-    name: string;
-    description: string;
-    subcategories?: TaxonomySubcategory[];
-    keywords: string[];
-}
 
 export interface TaxonomySubcategory {
     code: string;
     name: string;
+    domain: string;
+    hsn: string;
+    gstRate: number;
+    requiredAttributes: string[];
     keywords: string[];
 }
 
-/**
- * Complete ONDC Taxonomy - NIC 2004 Codes
- * Covers all major retail categories
- */
+export interface TaxonomyCategory {
+    code: string;
+    domain: string;
+    name: string;
+    description: string;
+    hsn: string;
+    gstRate: number;
+    requiredAttributes: string[];
+    subcategories?: TaxonomySubcategory[];
+    keywords: string[];
+}
+
 export const ONDC_TAXONOMY: Record<string, TaxonomyCategory> = {
-    // RETAIL - GENERAL
     'Retail': {
         code: 'nic2004:52110',
+        domain: 'ONDC:RET10',
         name: 'Retail - General Merchandise',
         description: 'General retail trade in non-specialized stores',
+        hsn: '999799',
+        gstRate: 18,
+        requiredAttributes: ['brand', 'country_of_origin'],
         keywords: ['retail', 'general', 'store', 'shop', 'merchandise']
     },
 
-    // FASHION & APPAREL
     'Fashion & Lifestyle': {
         code: 'nic2004:14101',
+        domain: 'ONDC:RET12',
         name: 'Fashion & Lifestyle',
-        description: 'Manufacture and retail of wearing apparel',
+        description: 'Wearing apparel, footwear, bags, and fashion accessories',
+        hsn: '61091000',
+        gstRate: 12,
+        requiredAttributes: ['size', 'color', 'gender', 'material', 'brand'],
         subcategories: [
-            { code: 'nic2004:14101', name: 'Clothing & Apparel', keywords: ['shirt', 'pants', 'dress', 'clothes'] },
-            { code: 'nic2004:14102', name: 'Leather Goods', keywords: ['leather', 'jacket', 'bag', 'wallet'] },
-            { code: 'nic2004:14103', name: 'Footwear', keywords: ['shoes', 'sandals', 'boots', 'slippers'] },
-            { code: 'nic2004:14104', name: 'Accessories', keywords: ['belt', 'tie', 'scarf', 'hat'] }
+            { code: 'nic2004:14101', domain: 'ONDC:RET12', name: 'Clothing & Apparel', hsn: '61091000', gstRate: 12, requiredAttributes: ['size', 'color', 'fabric', 'gender'], keywords: ['shirt', 't-shirt', 'tshirt', 'pants', 'trousers', 'jeans', 'dress', 'kurta', 'saree', 'jacket', 'hoodie', 'sweater', 'jersey', 'clothing', 'apparel'] },
+            { code: 'nic2004:14102', domain: 'ONDC:RET12', name: 'Bags & Luggage', hsn: '42022200', gstRate: 18, requiredAttributes: ['color', 'material', 'capacity'], keywords: ['bag', 'backpack', 'handbag', 'purse', 'wallet', 'suitcase', 'luggage', 'leather'] },
+            { code: 'nic2004:14103', domain: 'ONDC:RET12', name: 'Footwear', hsn: '64041100', gstRate: 12, requiredAttributes: ['size', 'color', 'gender', 'sole_material'], keywords: ['shoe', 'shoes', 'sneaker', 'running shoe', 'sandal', 'sandals', 'boot', 'boots', 'slipper', 'loafer', 'footwear'] },
+            { code: 'nic2004:14104', domain: 'ONDC:RET12', name: 'Fashion Accessories', hsn: '91021100', gstRate: 18, requiredAttributes: ['color', 'brand', 'material'], keywords: ['watch', 'wristwatch', 'sunglasses', 'eyeglass', 'belt', 'tie', 'scarf', 'hat', 'cap', 'umbrella'] }
         ],
-        keywords: ['fashion', 'clothing', 'apparel', 'wear', 'garments', 'textile']
+        keywords: ['fashion', 'clothing', 'apparel', 'wear', 'garments', 'footwear', 'textile']
     },
 
-    'Textiles': {
-        code: 'nic2004:13101',
-        name: 'Textiles',
-        description: 'Manufacture of textiles',
-        keywords: ['fabric', 'cloth', 'textile', 'yarn', 'cotton', 'silk']
-    },
-
-    // ELECTRONICS & APPLIANCES
     'Electronics & Appliances': {
         code: 'nic2004:26401',
+        domain: 'ONDC:RET14',
         name: 'Electronics & Appliances',
-        description: 'Consumer electronics and home appliances',
+        description: 'Consumer electronics, mobiles, computers, and home appliances',
+        hsn: '85171300',
+        gstRate: 18,
+        requiredAttributes: ['brand', 'model', 'warranty', 'color'],
         subcategories: [
-            { code: 'nic2004:26401', name: 'Consumer Electronics', keywords: ['phone', 'laptop', 'tv', 'camera'] },
-            { code: 'nic2004:27101', name: 'Electrical Equipment', keywords: ['fan', 'light', 'switch', 'wire'] },
-            { code: 'nic2004:28101', name: 'Machinery', keywords: ['machine', 'equipment', 'tool'] },
-            { code: 'nic2004:29301', name: 'Home Appliances', keywords: ['refrigerator', 'washing machine', 'ac', 'microwave'] }
+            { code: 'nic2004:26401', domain: 'ONDC:RET14', name: 'Mobiles & Audio/Video', hsn: '85171300', gstRate: 18, requiredAttributes: ['brand', 'model', 'color', 'warranty'], keywords: ['phone', 'smartphone', 'iphone', 'mobile', 'cell phone', 'tv', 'television', 'camera', 'headphone', 'earphone', 'earbud', 'speaker', 'charger', 'cable', 'remote'] },
+            { code: 'nic2004:30010', domain: 'ONDC:RET14', name: 'Computers & IT', hsn: '84713010', gstRate: 18, requiredAttributes: ['brand', 'model', 'ram', 'storage'], keywords: ['laptop', 'computer', 'pc', 'macbook', 'keyboard', 'mouse', 'monitor', 'printer', 'router', 'tablet', 'ipad'] },
+            { code: 'nic2004:27101', domain: 'ONDC:RET15', name: 'Electrical Equipment', hsn: '84145100', gstRate: 18, requiredAttributes: ['brand', 'wattage', 'warranty'], keywords: ['fan', 'light', 'bulb', 'led', 'switch', 'wire', 'adapter', 'extension'] },
+            { code: 'nic2004:29301', domain: 'ONDC:RET15', name: 'Home & Kitchen Appliances', hsn: '85165000', gstRate: 18, requiredAttributes: ['brand', 'capacity', 'wattage', 'warranty'], keywords: ['refrigerator', 'fridge', 'washing machine', 'ac', 'microwave', 'oven', 'toaster', 'mixer', 'grinder', 'blender', 'iron', 'kettle', 'vacuum'] }
         ],
-        keywords: ['electronics', 'appliances', 'gadgets', 'devices', 'electrical']
+        keywords: ['electronics', 'appliances', 'gadgets', 'devices', 'electrical', 'wireless', 'bluetooth']
     },
 
-    'Computers & IT': {
-        code: 'nic2004:30010',
-        name: 'Computers & IT Equipment',
-        description: 'Office, accounting and computing machinery',
-        keywords: ['computer', 'laptop', 'desktop', 'server', 'hardware', 'software']
-    },
-
-    // FOOD & BEVERAGES
     'Food & Beverages': {
         code: 'nic2004:55201',
+        domain: 'ONDC:RET10',
         name: 'Food & Beverages',
-        description: 'Food service and beverage retail',
+        description: 'Groceries, packaged food, beverages, and prepared food items',
+        hsn: '21069099',
+        gstRate: 5,
+        requiredAttributes: ['veg_non_veg', 'net_weight', 'fssai_license', 'expiry_date'],
         subcategories: [
-            { code: 'nic2004:15201', name: 'Packaged Food', keywords: ['snacks', 'chips', 'biscuits', 'packaged'] },
-            { code: 'nic2004:15301', name: 'Fruits & Vegetables', keywords: ['fruits', 'vegetables', 'fresh', 'produce'] },
-            { code: 'nic2004:15401', name: 'Dairy Products', keywords: ['milk', 'cheese', 'butter', 'yogurt'] },
-            { code: 'nic2004:15501', name: 'Bakery Products', keywords: ['bread', 'cake', 'pastry', 'bakery'] },
-            { code: 'nic2004:15540', name: 'Beverages', keywords: ['juice', 'soda', 'water', 'drinks'] }
+            { code: 'nic2004:15201', domain: 'ONDC:RET10', name: 'Packaged Food & Snacks', hsn: '19059090', gstRate: 12, requiredAttributes: ['veg_non_veg', 'net_weight', 'shelf_life'], keywords: ['snack', 'snacks', 'chips', 'biscuit', 'biscuits', 'chocolate', 'candy', 'namkeen', 'noodles', 'pasta', 'rice', 'wheat', 'dal', 'atta', 'flour', 'spice', 'oil', 'sugar', 'salt'] },
+            { code: 'nic2004:15301', domain: 'ONDC:RET10', name: 'Fruits & Vegetables', hsn: '08081000', gstRate: 0, requiredAttributes: ['net_weight', 'origin'], keywords: ['fruit', 'fruits', 'vegetable', 'vegetables', 'apple', 'banana', 'orange', 'mango', 'potato', 'tomato', 'onion', 'carrot', 'broccoli'] },
+            { code: 'nic2004:15401', domain: 'ONDC:RET10', name: 'Dairy & Frozen Desserts', hsn: '04012000', gstRate: 5, requiredAttributes: ['veg_non_veg', 'net_weight', 'storage_temp'], keywords: ['milk', 'cheese', 'butter', 'curd', 'yogurt', 'dairy', 'egg', 'ice cream', 'icecream', 'kulfi', 'gelato'] },
+            { code: 'nic2004:15501', domain: 'ONDC:RET11', name: 'Bakery & Prepared Food', hsn: '19059010', gstRate: 5, requiredAttributes: ['veg_non_veg', 'serving_size'], keywords: ['bread', 'cake', 'pastry', 'donut', 'bakery', 'pizza', 'burger', 'sandwich', 'biryani', 'hot dog'] },
+            { code: 'nic2004:15540', domain: 'ONDC:RET10', name: 'Beverages', hsn: '22021010', gstRate: 12, requiredAttributes: ['volume', 'veg_non_veg'], keywords: ['juice', 'soda', 'water', 'tea', 'coffee', 'drink', 'beverage'] }
         ],
         keywords: ['food', 'beverages', 'grocery', 'edible', 'consumable']
     },
 
-    'Restaurants': {
-        code: 'nic2004:55201',
-        name: 'Restaurants & Food Services',
-        description: 'Restaurant and food service activities',
-        keywords: ['restaurant', 'cafe', 'food service', 'dining', 'catering']
-    },
-
-    // HEALTH & PERSONAL CARE
     'Health & Personal Care': {
         code: 'nic2004:20221',
+        domain: 'ONDC:RET13',
         name: 'Health & Personal Care',
-        description: 'Pharmaceuticals and personal care products',
+        description: 'Beauty, personal care, cosmetics, hygiene, and wellness products',
+        hsn: '33049990',
+        gstRate: 18,
+        requiredAttributes: ['brand', 'net_quantity', 'expiry_date'],
         subcategories: [
-            { code: 'nic2004:21001', name: 'Pharmaceuticals', keywords: ['medicine', 'drugs', 'pharmacy', 'tablets'] },
-            { code: 'nic2004:20221', name: 'Cosmetics & Toiletries', keywords: ['cosmetics', 'makeup', 'beauty', 'skincare'] },
-            { code: 'nic2004:20222', name: 'Personal Hygiene', keywords: ['soap', 'shampoo', 'toothpaste', 'hygiene'] },
-            { code: 'nic2004:33101', name: 'Medical Equipment', keywords: ['medical', 'equipment', 'devices', 'instruments'] }
+            { code: 'nic2004:21001', domain: 'ONDC:RET18', name: 'Medicines & Supplements', hsn: '30049099', gstRate: 12, requiredAttributes: ['manufacturer', 'expiry_date', 'dosage'], keywords: ['medicine', 'tablet', 'capsule', 'syrup', 'vitamin', 'supplement', 'protein', 'pharmacy', 'first aid'] },
+            { code: 'nic2004:20221', domain: 'ONDC:RET13', name: 'Cosmetics & Skincare', hsn: '33049990', gstRate: 18, requiredAttributes: ['brand', 'skin_type', 'net_volume'], keywords: ['cosmetics', 'makeup', 'beauty', 'skincare', 'cream', 'lotion', 'face wash', 'lipstick', 'perfume', 'sunscreen'] },
+            { code: 'nic2004:20222', domain: 'ONDC:RET13', name: 'Personal Hygiene & Hair Care', hsn: '33051090', gstRate: 18, requiredAttributes: ['brand', 'net_volume'], keywords: ['soap', 'shampoo', 'conditioner', 'hair oil', 'toothpaste', 'toothbrush', 'sanitizer', 'deodorant', 'hair drier'] }
         ],
         keywords: ['health', 'personal care', 'beauty', 'wellness', 'hygiene']
     },
 
-    'Ayurveda & Wellness': {
-        code: 'nic2004:21002',
-        name: 'Ayurveda & Wellness Products',
-        description: 'Ayurvedic and wellness products',
-        keywords: ['ayurveda', 'herbal', 'wellness', 'natural', 'organic']
-    },
-
-    // HOME & GARDEN
     'Home & Garden': {
         code: 'nic2004:46411',
+        domain: 'ONDC:RET16',
         name: 'Home & Garden',
-        description: 'Home furnishings and garden supplies',
+        description: 'Home furnishings, cookware, drinkware, decor, and garden supplies',
+        hsn: '73239390',
+        gstRate: 12,
+        requiredAttributes: ['material', 'color', 'dimensions'],
         subcategories: [
-            { code: 'nic2004:36101', name: 'Furniture', keywords: ['furniture', 'sofa', 'table', 'chair', 'bed'] },
-            { code: 'nic2004:36911', name: 'Home Decor', keywords: ['decor', 'decoration', 'art', 'frames'] },
-            { code: 'nic2004:36912', name: 'Kitchen & Dining', keywords: ['kitchen', 'utensils', 'cookware', 'dining'] },
-            { code: 'nic2004:01120', name: 'Garden & Plants', keywords: ['garden', 'plants', 'seeds', 'gardening'] }
+            { code: 'nic2004:36101', domain: 'ONDC:RET16', name: 'Furniture', hsn: '94036000', gstRate: 18, requiredAttributes: ['material', 'dimensions', 'color'], keywords: ['furniture', 'sofa', 'couch', 'table', 'dining table', 'chair', 'bed', 'wardrobe', 'shelf', 'desk', 'bench'] },
+            { code: 'nic2004:36911', domain: 'ONDC:RET16', name: 'Home Decor & Textiles', hsn: '63041990', gstRate: 12, requiredAttributes: ['color', 'material'], keywords: ['decor', 'vase', 'clock', 'lamp', 'curtain', 'bedsheet', 'pillow', 'cushion', 'blanket', 'towel', 'carpet', 'mirror', 'frame'] },
+            { code: 'nic2004:36912', domain: 'ONDC:RET16', name: 'Kitchen, Drinkware & Cookware', hsn: '73239390', gstRate: 12, requiredAttributes: ['material', 'capacity', 'color'], keywords: ['kitchen', 'utensil', 'cookware', 'bottle', 'water bottle', 'flask', 'cup', 'mug', 'coffee mug', 'wine glass', 'bowl', 'plate', 'pan', 'spoon', 'fork', 'knife', 'container', 'jar', 'scissors'] },
+            { code: 'nic2004:01120', domain: 'ONDC:RET16', name: 'Garden & Plants', hsn: '06029090', gstRate: 5, requiredAttributes: ['plant_type'], keywords: ['garden', 'plant', 'potted plant', 'flowerpot', 'seeds', 'gardening'] }
         ],
         keywords: ['home', 'garden', 'household', 'domestic', 'living']
     },
 
-    'Hardware & Sanitary': {
-        code: 'nic2004:26991',
-        name: 'Hardware & Sanitary',
-        description: 'Hardware and sanitary ware',
-        keywords: ['hardware', 'sanitary', 'plumbing', 'fittings', 'fixtures']
-    },
-
-    // SPORTS & FITNESS
     'Sports & Fitness': {
         code: 'nic2004:32301',
+        domain: 'ONDC:RET12',
         name: 'Sports & Fitness',
-        description: 'Sports goods and fitness equipment',
+        description: 'Sports goods, cycles, and fitness equipment',
+        hsn: '95069990',
+        gstRate: 12,
+        requiredAttributes: ['brand', 'material', 'sport_type'],
         subcategories: [
-            { code: 'nic2004:32301', name: 'Sports Equipment', keywords: ['bat', 'ball', 'racket', 'sports'] },
-            { code: 'nic2004:32302', name: 'Fitness Equipment', keywords: ['gym', 'fitness', 'exercise', 'workout'] },
-            { code: 'nic2004:32303', name: 'Outdoor & Adventure', keywords: ['camping', 'hiking', 'outdoor', 'adventure'] }
+            { code: 'nic2004:32301', domain: 'ONDC:RET12', name: 'Sports Equipment', hsn: '95066990', gstRate: 12, requiredAttributes: ['brand', 'material'], keywords: ['bat', 'cricket', 'ball', 'sports ball', 'racket', 'tennis racket', 'badminton', 'football', 'basketball', 'skateboard', 'bicycle', 'cycle'] },
+            { code: 'nic2004:32302', domain: 'ONDC:RET12', name: 'Fitness Equipment', hsn: '95069190', gstRate: 18, requiredAttributes: ['weight', 'material'], keywords: ['gym', 'fitness', 'dumbbell', 'yoga', 'mat', 'treadmill', 'exercise'] }
         ],
         keywords: ['sports', 'fitness', 'gym', 'exercise', 'athletics']
     },
 
-    // AUTOMOTIVE
     'Automotive': {
         code: 'nic2004:29301',
+        domain: 'ONDC:RET14',
         name: 'Automotive',
-        description: 'Motor vehicles and parts',
-        subcategories: [
-            { code: 'nic2004:29301', name: 'Auto Parts', keywords: ['parts', 'spare', 'components', 'accessories'] },
-            { code: 'nic2004:29302', name: 'Two-Wheeler Parts', keywords: ['bike', 'motorcycle', 'scooter', 'two-wheeler'] },
-            { code: 'nic2004:50201', name: 'Auto Services', keywords: ['service', 'repair', 'maintenance', 'garage'] }
-        ],
-        keywords: ['automotive', 'auto', 'vehicle', 'car', 'bike']
+        description: 'Motor vehicle accessories, helmets, and spare parts',
+        hsn: '87089900',
+        gstRate: 18,
+        requiredAttributes: ['brand', 'vehicle_compatibility'],
+        keywords: ['automotive', 'auto', 'vehicle', 'car', 'bike', 'motorcycle', 'scooter', 'helmet', 'tyre', 'tire', 'lubricant', 'dash cam']
     },
 
-    // BOOKS & MEDIA
     'Books & Media': {
         code: 'nic2004:58111',
+        domain: 'ONDC:RET16',
         name: 'Books & Media',
-        description: 'Publishing and media',
+        description: 'Books, notebooks, and office stationery',
+        hsn: '49011010',
+        gstRate: 0,
+        requiredAttributes: ['language', 'binding'],
         subcategories: [
-            { code: 'nic2004:58111', name: 'Books', keywords: ['books', 'novels', 'textbooks', 'literature'] },
-            { code: 'nic2004:58112', name: 'Magazines & Newspapers', keywords: ['magazine', 'newspaper', 'periodicals'] },
-            { code: 'nic2004:58113', name: 'Stationery', keywords: ['stationery', 'pen', 'paper', 'notebook'] },
-            { code: 'nic2004:59111', name: 'Music & Videos', keywords: ['music', 'video', 'cd', 'dvd'] }
+            { code: 'nic2004:58111', domain: 'ONDC:RET16', name: 'Books', hsn: '49011010', gstRate: 0, requiredAttributes: ['author', 'isbn'], keywords: ['book', 'books', 'novel', 'textbook', 'literature'] },
+            { code: 'nic2004:58113', domain: 'ONDC:RET16', name: 'Stationery & Office', hsn: '48201090', gstRate: 12, requiredAttributes: ['brand', 'pack_size'], keywords: ['stationery', 'pen', 'pencil', 'paper', 'notebook', 'diary', 'planner', 'folder', 'stapler'] }
         ],
-        keywords: ['books', 'media', 'publishing', 'reading', 'education']
+        keywords: ['books', 'media', 'publishing', 'reading', 'stationery']
     },
 
-    // TOYS & GAMES
     'Toys & Games': {
         code: 'nic2004:32401',
+        domain: 'ONDC:RET16',
         name: 'Toys & Games',
-        description: 'Games and toys',
-        keywords: ['toys', 'games', 'play', 'children', 'kids', 'baby']
+        description: 'Games, soft toys, and puzzles',
+        hsn: '95030090',
+        gstRate: 12,
+        requiredAttributes: ['age_group', 'material'],
+        keywords: ['toy', 'toys', 'game', 'games', 'puzzle', 'doll', 'teddy', 'teddy bear', 'plush', 'lego', 'board game']
     },
 
-    // OFFICE & BUSINESS
-    'Office & Business': {
-        code: 'nic2004:52110',
-        name: 'Office & Business Supplies',
-        description: 'Office equipment and supplies',
-        keywords: ['office', 'business', 'supplies', 'stationery', 'equipment']
-    },
-
-    // PET SUPPLIES
     'Pet Supplies': {
         code: 'nic2004:47990',
+        domain: 'ONDC:RET10',
         name: 'Pet Supplies',
-        description: 'Pet food and supplies',
-        keywords: ['pet', 'dog', 'cat', 'animal', 'pet food']
+        description: 'Pet food and pet care accessories',
+        hsn: '23091000',
+        gstRate: 18,
+        requiredAttributes: ['pet_type', 'net_weight'],
+        keywords: ['pet', 'dog', 'cat', 'bird', 'fish', 'leash', 'collar', 'pet food']
     },
 
-    // JEWELRY & ACCESSORIES
     'Jewelry & Accessories': {
         code: 'nic2004:32121',
+        domain: 'ONDC:RET12',
         name: 'Jewelry & Accessories',
-        description: 'Jewelry and related articles',
-        keywords: ['jewelry', 'jewellery', 'gold', 'silver', 'ornaments', 'accessories']
+        description: 'Jewelry and imitation ornaments',
+        hsn: '71179090',
+        gstRate: 3,
+        requiredAttributes: ['material', 'color'],
+        keywords: ['jewelry', 'jewellery', 'gold', 'silver', 'necklace', 'ring', 'earring', 'bracelet']
     },
-
-    // AGRICULTURE
-    'Agriculture': {
-        code: 'nic2004:01110',
-        name: 'Agriculture & Farming',
-        description: 'Agricultural products and supplies',
-        subcategories: [
-            { code: 'nic2004:01110', name: 'Crops & Grains', keywords: ['crops', 'grains', 'wheat', 'rice'] },
-            { code: 'nic2004:01120', name: 'Seeds & Fertilizers', keywords: ['seeds', 'fertilizer', 'pesticide', 'farming'] },
-            { code: 'nic2004:01210', name: 'Livestock', keywords: ['livestock', 'cattle', 'poultry', 'animals'] }
-        ],
-        keywords: ['agriculture', 'farming', 'agri', 'crops', 'rural']
-    },
-
-    // CONSTRUCTION & BUILDING
-    'Construction & Building': {
-        code: 'nic2004:26991',
-        name: 'Construction & Building Materials',
-        description: 'Building materials and supplies',
-        keywords: ['construction', 'building', 'cement', 'steel', 'materials']
-    },
-
-    // SERVICES
-    'Services': {
-        code: 'nic2004:96000',
-        name: 'Services',
-        description: 'Other personal service activities',
-        subcategories: [
-            { code: 'nic2004:96010', name: 'Laundry & Cleaning', keywords: ['laundry', 'cleaning', 'dry clean'] },
-            { code: 'nic2004:96020', name: 'Beauty & Salon', keywords: ['salon', 'beauty', 'spa', 'grooming'] },
-            { code: 'nic2004:96030', name: 'Repair Services', keywords: ['repair', 'service', 'fix', 'maintenance'] }
-        ],
-        keywords: ['services', 'professional', 'personal']
-    },
-
-    'Professional Services': {
-        code: 'nic2004:74101',
-        name: 'Professional Services',
-        description: 'Professional, scientific and technical activities',
-        keywords: ['professional', 'consulting', 'technical', 'expert']
-    },
-
-    // MANUFACTURING
-    'Manufacturing': {
-        code: 'nic2004:31000',
-        name: 'Manufacturing',
-        description: 'Manufacturing activities',
-        keywords: ['manufacturing', 'production', 'factory', 'industrial']
-    }
 };
 
-/**
- * Get taxonomy code by category name
- */
-export function getTaxonomyCode(category: string): string {
-    const taxonomy = ONDC_TAXONOMY[category];
-    return taxonomy ? taxonomy.code : 'nic2004:52110'; // Default to General Retail
+export interface TaxonomyMatchResult {
+    category: string;
+    subcategory: string;
+    taxonomyCode: string;
+    ondcDomain: string;
+    hsnCode: string;
+    gstRate: number;
+    suggestedAttributes: string[];
+    confidence: number;
+    reasoning: string;
+    alternatives: Array<{
+        category: string;
+        subcategory: string;
+        taxonomyCode: string;
+        ondcDomain: string;
+        confidence: number;
+    }>;
 }
 
 /**
- * Get category by taxonomy code
+ * Multi-signal semantic + keyword ONDC taxonomy mapper.
+ * Evaluates product name, description, detected visual objects, and merchant category
+ * against all ONDC categories and subcategories, returning ranked candidates.
  */
+export function matchONDCTaxonomy(input: {
+    name?: string;
+    description?: string;
+    category?: string;
+    subcategory?: string;
+    tags?: string[];
+    detectedObjects?: string[];
+}): TaxonomyMatchResult {
+    const nameText = (input.name || '').toLowerCase().replace(/ice[- ]?cream/g, 'ice cream');
+    const descText = (input.description || '').toLowerCase();
+    const hintCategory = (input.category || '').toLowerCase();
+    const extraText = [
+        ...(input.tags || []),
+        ...(input.detectedObjects || []),
+        input.subcategory || '',
+    ].join(' ').toLowerCase();
+
+    interface ScoredCandidate {
+        category: string;
+        subcategory: string;
+        code: string;
+        domain: string;
+        hsn: string;
+        gstRate: number;
+        requiredAttributes: string[];
+        score: number;
+        matchedKeywords: string[];
+    }
+
+    const candidates: ScoredCandidate[] = [];
+
+    for (const [catName, cat] of Object.entries(ONDC_TAXONOMY)) {
+        const subs = cat.subcategories && cat.subcategories.length > 0
+            ? cat.subcategories
+            : [{
+                code: cat.code,
+                domain: cat.domain,
+                name: cat.name,
+                hsn: cat.hsn,
+                gstRate: cat.gstRate,
+                requiredAttributes: cat.requiredAttributes,
+                keywords: cat.keywords,
+            }];
+
+        for (const sub of subs) {
+            let score = 0;
+            const matched: string[] = [];
+
+            if (hintCategory && (catName.toLowerCase() === hintCategory || hintCategory.includes(catName.toLowerCase()))) {
+                score += 4;
+            }
+
+            const allKws = [...new Set([...sub.keywords, ...cat.keywords])].sort((a, b) => b.length - a.length);
+            for (const kw of allKws) {
+                const k = kw.toLowerCase();
+                const isSubKw = sub.keywords.includes(kw);
+                const weight = isSubKw ? 1.4 : 0.8;
+                const wordBoundary = new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+
+                if (wordBoundary.test(nameText)) {
+                    score += 8 * weight;
+                    matched.push(kw);
+                } else if (nameText.includes(k)) {
+                    score += 5 * weight;
+                    matched.push(kw);
+                }
+                if (wordBoundary.test(extraText)) {
+                    score += 4 * weight;
+                    if (!matched.includes(kw)) matched.push(kw);
+                }
+                if (wordBoundary.test(descText)) {
+                    score += 2.5 * weight;
+                    if (!matched.includes(kw)) matched.push(kw);
+                }
+            }
+
+            candidates.push({
+                category: catName,
+                subcategory: sub.name,
+                code: sub.code,
+                domain: sub.domain,
+                hsn: sub.hsn,
+                gstRate: sub.gstRate,
+                requiredAttributes: sub.requiredAttributes,
+                score,
+                matchedKeywords: matched.slice(0, 4),
+            });
+        }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const best = candidates[0];
+
+    if (!best || best.score <= 0) {
+        return {
+            category: 'Retail',
+            subcategory: 'General Merchandise',
+            taxonomyCode: 'nic2004:52110',
+            ondcDomain: 'ONDC:RET10',
+            hsnCode: '999799',
+            gstRate: 18,
+            suggestedAttributes: ['brand', 'country_of_origin'],
+            confidence: 0.45,
+            reasoning: 'No specific domain keyword matched; mapped to ONDC General Merchandise (nic2004:52110).',
+            alternatives: candidates.slice(0, 3).map(c => ({
+                category: c.category,
+                subcategory: c.subcategory,
+                taxonomyCode: c.code,
+                ondcDomain: c.domain,
+                confidence: 0.35,
+            })),
+        };
+    }
+
+    const toConf = (s: number) => Math.min(0.98, Math.round((0.52 + Math.min(s, 22) * 0.021) * 100) / 100);
+    const topConf = toConf(best.score);
+
+    const seenCodes = new Set<string>([`${best.category}:${best.code}`]);
+    const alternatives: TaxonomyMatchResult['alternatives'] = [];
+    for (const c of candidates.slice(1)) {
+        const key = `${c.category}:${c.code}`;
+        if (seenCodes.has(key) || c.score <= 0) continue;
+        seenCodes.add(key);
+        alternatives.push({
+            category: c.category,
+            subcategory: c.subcategory,
+            taxonomyCode: c.code,
+            ondcDomain: c.domain,
+            confidence: toConf(c.score),
+        });
+        if (alternatives.length >= 3) break;
+    }
+
+    return {
+        category: best.category,
+        subcategory: best.subcategory,
+        taxonomyCode: best.code,
+        ondcDomain: best.domain,
+        hsnCode: best.hsn,
+        gstRate: best.gstRate,
+        suggestedAttributes: best.requiredAttributes,
+        confidence: topConf,
+        reasoning: best.matchedKeywords.length
+            ? `Matched "${best.matchedKeywords.join(', ')}" -> ${best.category} / ${best.subcategory} (${best.code}, ${best.domain}).`
+            : `Matched category "${best.category}" (${best.code}, ${best.domain}).`,
+        alternatives,
+    };
+}
+
+export function getTaxonomyCode(category: string): string {
+    const taxonomy = ONDC_TAXONOMY[category];
+    return taxonomy ? taxonomy.code : 'nic2004:52110';
+}
+
 export function getCategoryByCode(code: string): string | null {
     for (const [category, taxonomy] of Object.entries(ONDC_TAXONOMY)) {
-        if (taxonomy.code === code) {
-            return category;
-        }
+        if (taxonomy.code === code) return category;
         if (taxonomy.subcategories) {
-            const subcategory = taxonomy.subcategories.find(sub => sub.code === code);
-            if (subcategory) {
-                return subcategory.name;
-            }
+            const sub = taxonomy.subcategories.find(s => s.code === code);
+            if (sub) return `${category} - ${sub.name}`;
         }
     }
     return null;
 }
 
-/**
- * Auto-detect category from product name/description
- */
 export function detectCategory(productName: string, description: string = ''): string {
-    const searchText = `${productName} ${description}`.toLowerCase();
-
-    let bestMatch: { category: string; score: number } = { category: 'Retail', score: 0 };
-
-    for (const [category, taxonomy] of Object.entries(ONDC_TAXONOMY)) {
-        let score = 0;
-
-        // Check main keywords
-        for (const keyword of taxonomy.keywords) {
-            if (searchText.includes(keyword.toLowerCase())) {
-                score += 2;
-            }
-        }
-
-        // Check subcategory keywords
-        if (taxonomy.subcategories) {
-            for (const subcategory of taxonomy.subcategories) {
-                for (const keyword of subcategory.keywords) {
-                    if (searchText.includes(keyword.toLowerCase())) {
-                        score += 3; // Higher weight for subcategory matches
-                    }
-                }
-            }
-        }
-
-        if (score > bestMatch.score) {
-            bestMatch = { category, score };
-        }
-    }
-
-    return bestMatch.category;
+    return matchONDCTaxonomy({ name: productName, description }).category;
 }
 
-/**
- * Get all available categories
- */
 export function getAllCategories(): string[] {
     return Object.keys(ONDC_TAXONOMY);
 }
 
-/**
- * Get category details
- */
 export function getCategoryDetails(category: string): TaxonomyCategory | null {
     return ONDC_TAXONOMY[category] || null;
 }
 
-/**
- * Validate taxonomy code
- */
 export function isValidTaxonomyCode(code: string): boolean {
-    if (!code.startsWith('nic2004:')) {
-        return false;
-    }
-
-    // Check if code exists in taxonomy
+    if (!code.startsWith('nic2004:')) return false;
     for (const taxonomy of Object.values(ONDC_TAXONOMY)) {
-        if (taxonomy.code === code) {
-            return true;
-        }
-        if (taxonomy.subcategories) {
-            if (taxonomy.subcategories.some(sub => sub.code === code)) {
-                return true;
+        if (taxonomy.code === code) return true;
+        if (taxonomy.subcategories?.some(sub => sub.code === code)) return true;
+    }
+    return false;
+}
+
+export function getFlattenedTaxonomyOptions() {
+    const options: Array<{ value: string; label: string; category: string; subcategory: string; domain: string; hsn: string }> = [];
+    const seen = new Set<string>();
+    for (const [catName, cat] of Object.entries(ONDC_TAXONOMY)) {
+        if (cat.subcategories && cat.subcategories.length > 0) {
+            for (const sub of cat.subcategories) {
+                const key = `${sub.code}:${sub.name}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                options.push({
+                    value: sub.code,
+                    label: `${catName} › ${sub.name} (${sub.code})`,
+                    category: catName,
+                    subcategory: sub.name,
+                    domain: sub.domain,
+                    hsn: sub.hsn,
+                });
             }
+        } else {
+            options.push({
+                value: cat.code,
+                label: `${catName} (${cat.code})`,
+                category: catName,
+                subcategory: cat.name,
+                domain: cat.domain,
+                hsn: cat.hsn,
+            });
         }
     }
-
-    return false;
+    return options;
 }
 
 export default {
     ONDC_TAXONOMY,
+    matchONDCTaxonomy,
     getTaxonomyCode,
     getCategoryByCode,
     detectCategory,
     getAllCategories,
     getCategoryDetails,
-    isValidTaxonomyCode
+    isValidTaxonomyCode,
+    getFlattenedTaxonomyOptions,
 };

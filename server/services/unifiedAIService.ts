@@ -1,15 +1,15 @@
 import { paddleOCRService } from './paddleOCRService.js';
-import { yolov8Service } from './yolov8Service.js';
+import { productVisionService } from './productVisionService.js';
 import { huggingfaceNLPService } from './huggingfaceNLPService.js';
 import { getPool } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
- * Unified AI Service - Integrates PaddleOCR, YOLOv8, and HuggingFace NLP
+ * Unified AI Service - Integrates PaddleOCR, YOLOv11, and HuggingFace NLP
  * 
  * This service provides a complete AI pipeline for:
- * 1. Business Document Processing (PaddleOCR + HuggingFace NLP)
- * 2. Product Catalog Generation (YOLOv8 + HuggingFace NLP)
+ * 1. Business Document Processing (PaddleOCR + ONDC NLP)
+ * 2. Product Catalog Generation (YOLOv11 + Perceptual Color + ONDC NLP)
  * 3. Multi-modal Analysis (Vision + Language)
  */
 
@@ -201,9 +201,9 @@ class UnifiedAIService {
                     }
                 }
             } else {
-                // Fallback to basic YOLOv8 if enhanced vision fails
-                console.warn('Enhanced vision failed, falling back to basic YOLOv8');
-                const detectionResult = await yolov8Service.analyzeProductImage(
+                // Fallback to direct YOLOv11 pipeline if enhanced wrapper fails
+                console.warn('Enhanced vision failed, falling back to direct YOLOv11');
+                const detectionResult = await productVisionService.analyzeWithYOLOv11(
                     imageBuffer,
                     userId
                 );

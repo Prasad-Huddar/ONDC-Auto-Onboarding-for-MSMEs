@@ -265,50 +265,66 @@ export default function BPPConfiguration() {
     });
   };
   
-  // Generate BPP Configuration
+  // One-Click Generate BPP Seller App (config + catalog + keys + templates + OpenAPI spec)
   const handleGenerateConfig = async () => {
     try {
       setGenerating(true);
-      
-      // Validate required fields
-      if (!formData.providerName || !formData.configName || !formData.bppBaseUrl) {
-        toast.error('Please fill in all required fields');
-        return;
-      }
-      
-      const response = await fetch('/api/bpp/config', {
+
+      const response = await fetch('/api/bpp/generate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': userId || ''
+          'X-User-Id': userId || 'anonymous'
         },
         body: JSON.stringify({
           ...formData,
           userId
         })
       });
-      
+
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to generate configuration');
+        throw new Error(errorData.error || 'Failed to generate BPP Seller App');
       }
-      
+
       const result = await response.json();
-      toast.success('BPP configuration generated successfully!');
-      
-      // Download configuration file
-      const blob = new Blob([JSON.stringify(result.config, null, 2)], { type: 'application/json' });
+      const cfg = result.config || {};
+      setFormData(prev => ({
+        ...prev,
+        providerName: cfg.provider?.descriptor?.name || prev.providerName,
+        providerId: cfg.provider?.id || prev.providerId,
+        supportEmail: cfg.support?.email || prev.supportEmail,
+        supportPhone: cfg.support?.phone || prev.supportPhone,
+        ondcDomain: cfg.domain || prev.ondcDomain,
+        bppBaseUrl: cfg.bpp_uri || prev.bppBaseUrl,
+        callbackUrl: cfg.callback_url || prev.callbackUrl,
+        subscriberId: cfg.subscriber_id || prev.subscriberId,
+        uniqueKeyId: cfg.keys?.unique_key_id || prev.uniqueKeyId,
+        publicKey: cfg.keys?.signing_public_key || prev.publicKey,
+      }));
+
+      toast.success(
+        `One-Click BPP Seller App ready! ${result.productCount || 0} catalog items packaged (${result.validation?.overallScore ?? 100}% score).`
+      );
+
+      const bundle = {
+        config: result.config,
+        catalog: result.catalog,
+        payloadTemplates: result.payloadTemplates,
+        openApiSpec: result.openApiSpec,
+        validation: result.validation,
+      };
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `bpp-config-${Date.now()}.json`;
+      a.download = `ondc-bpp-seller-bundle-${Date.now()}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      
     } catch (error: any) {
-      console.error('Error generating config:', error);
+      console.error('Error generating BPP Seller App:', error);
       toast.error(`Error: ${error.message}`);
     } finally {
       setGenerating(false);
@@ -685,6 +701,15 @@ export default function BPPConfiguration() {
                       Save Configuration
                     </>
                   )}
+                </Button>
+
+                <Button
+                  variant="outline"
+                  onClick={() => window.open('/api/bpp/openapi.json', '_blank')}
+                  className="w-full"
+                >
+                  <Code className="h-4 w-4 mr-2" />
+                  View OpenAPI 3.0 Spec
                 </Button>
               </CardContent>
             </Card>

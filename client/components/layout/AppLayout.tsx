@@ -146,6 +146,13 @@ export default function AppLayout() {
               <Info className="h-4 w-4" />
               {t('nav.about')}
             </Link>
+            <Link
+              to="/how-it-works"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:text-purple-600 dark:text-gray-300 dark:hover:text-purple-400 transition-all duration-300 rounded-lg hover:bg-gray-100/70 dark:hover:bg-gray-800/50 hover:shadow-sm hover:scale-[1.02]"
+            >
+              <PlayCircle className="h-4 w-4 text-purple-500" />
+              Video & Flow
+            </Link>
             <SignedIn>
               <Link
                 to="/dashboard"

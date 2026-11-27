@@ -232,6 +232,15 @@ const ondcEndpoints: APIEndpoint[] = [
     requiredFields: ['context', 'message'],
   },
   {
+    id: 'status',
+    name: 'Status',
+    method: 'POST',
+    url: '/status',
+    description: 'Check live order fulfillment & delivery status',
+    category: 'TRACK',
+    requiredFields: ['context', 'message'],
+  },
+  {
     id: 'track',
     name: 'Track',
     method: 'POST',
@@ -254,23 +263,26 @@ const ondcEndpoints: APIEndpoint[] = [
 export default function APITesting() {
   const navigate = useNavigate();
   const { userId } = useAuth();
-  const [selectedEndpoint, setSelectedEndpoint] = useState<APIEndpoint | null>(null);
+  const [selectedEndpoint, setSelectedEndpoint] = useState<APIEndpoint | null>(ondcEndpoints[0]);
   const [customPayload, setCustomPayload] = useState('');
-  const [baseUrl, setBaseUrl] = useState('https://sandbox.ondc.org/protocol/v1');
   const [selectedEnvironment, setSelectedEnvironment] = useState('local');
-  const [apiVersion, setApiVersion] = useState('v1');
+  const [apiVersion, setApiVersion] = useState('1.2.0');
 
+  const localBppOrigin = typeof window !== 'undefined' ? `${window.location.origin}/api/bpp` : '/api/bpp';
   const environments = {
-    local: 'http://localhost:8080/api/bpp',
+    local: localBppOrigin,
     sandbox: 'https://sandbox.ondc.org',
     staging: 'https://staging.ondc.org',
     production: 'https://api.ondc.org'
   };
+  const [baseUrl, setBaseUrl] = useState(localBppOrigin);
   const [testResults, setTestResults] = useState<APITestResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [autoFilling, setAutoFilling] = useState(false);
+  const [generatingBpp, setGeneratingBpp] = useState(false);
   const [headers, setHeaders] = useState<Record<string, string>>({
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer your-token-here'
+    'Authorization': 'Bearer ondc-auto-session'
   });
   const [validationResults, setValidationResults] = useState<any>(null);
   const [isValidating, setIsValidating] = useState(false);
@@ -283,13 +295,32 @@ export default function APITesting() {
   const [bppConfigData, setBppConfigData] = useState<any>(null);
   const [blockedFromTesting, setBlockedFromTesting] = useState(false);
   const [callbackLogs, setCallbackLogs] = useState<any[]>([]);
+  const [kpiSummary, setKpiSummary] = useState<any>(null);
+  const [autoPayloads, setAutoPayloads] = useState<Record<string, any>>({});
+  const [autoFields, setAutoFields] = useState({
+    providerId: '',
+    providerName: '',
+    domain: 'ONDC:RET12',
+    bppUri: localBppOrigin,
+    selectedProductId: '',
+    quantity: 1,
+    buyerName: '',
+    buyerEmail: '',
+    buyerPhone: '',
+    buyerAddress: '',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    pincode: '560001',
+    orderId: `ORD-${Date.now()}`,
+    cancellationReasonId: '001',
+  });
 
   // Check if user came from Guided Setup
   const guidedSetupStep = sessionStorage.getItem('guidedSetupStep');
   const guidedSetupTask = sessionStorage.getItem('guidedSetupTask');
   const isFromGuidedSetup = guidedSetupStep !== null;
 
-  // Fetch callback logs from new ONDC API endpoint
+  // Fetch callback logs from ONDC API endpoint
   const fetchCallbackLogs = async () => {
     try {
       const response = await fetch('/api/ondc/callbacks', {
@@ -309,121 +340,184 @@ export default function APITesting() {
   // Fetch callback logs on component mount and after API tests
   React.useEffect(() => {
     fetchCallbackLogs();
-    // Set up polling for callback logs every 5 seconds
     const interval = setInterval(fetchCallbackLogs, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [userId]);
 
-  // Update base URL when environment or API version changes
+  // Update base URL when environment changes
   React.useEffect(() => {
     const base = environments[selectedEnvironment as keyof typeof environments];
-    setBaseUrl(`${base}/${apiVersion}`);
+    setBaseUrl(selectedEnvironment === 'local' ? base : `${base}/${apiVersion}`);
   }, [selectedEnvironment, apiVersion]);
 
   // State for real products
   const [realProducts, setRealProducts] = useState<any[]>([]);
 
-  // Fetch real products on mount
-  React.useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const response = await fetch('/api/products', {
-          headers: { 'X-User-Id': userId || 'anonymous' }
-        });
-        if (response.ok) {
-          const products = await response.json();
-          setRealProducts(products || []);
-        }
-      } catch (e) {
-        console.warn('Failed to fetch products:', e);
+  // AI Auto-Fill ALL required ONDC test context, payloads, KPIs, and BPP config on mount
+  const fetchAutoFillContext = async (notify = false) => {
+    try {
+      setAutoFilling(true);
+      const response = await fetch('/api/ondc/auto-fill', {
+        headers: { 'X-User-Id': userId || 'anonymous' },
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!data.success) return;
+
+      const productsList = data.products || [];
+      setRealProducts(productsList);
+      setKpiSummary(data.kpis || null);
+      setAutoPayloads(data.payloads || {});
+
+      if (data.bppConfig) {
+        setBppConfigData(data.bppConfig);
+        setBppConfigLoaded(true);
+        setBlockedFromTesting(false);
+      } else {
+        setBlockedFromTesting(false); // Never hard-block; let AI auto-fill & one-click generate work in place
       }
-    };
-    fetchProducts();
-  }, [userId]);
 
-  // Load BPP Configuration and check if it's set up
-  React.useEffect(() => {
-    const loadBPPConfig = async () => {
-      try {
-        const response = await fetch(`/api/bpp/config/${userId}`, {
-          headers: { 'X-User-Id': userId || '' }
-        });
+      const ctx = data.context || {};
+      const nextFields = {
+        providerId: ctx.providerId || `provider-${userId || 'anonymous'}`,
+        providerName: ctx.providerName || 'ONDC MSME Seller',
+        domain: ctx.domain || 'ONDC:RET12',
+        bppUri: ctx.bppUri || localBppOrigin,
+        selectedProductId: ctx.selectedProductId || (productsList[0]?.id || ''),
+        quantity: 1,
+        buyerName: ctx.buyerName || 'ONDC Verified Buyer',
+        buyerEmail: ctx.email || 'buyer@ondc-demo.in',
+        buyerPhone: ctx.phone || '9876543210',
+        buyerAddress: ctx.buyerAddress || `${ctx.city || 'Bengaluru'}, ${ctx.state || 'Karnataka'}`,
+        city: ctx.city || 'Bengaluru',
+        state: ctx.state || 'Karnataka',
+        pincode: ctx.pincode || '560001',
+        orderId: ctx.orderId || `ORD-${Date.now()}`,
+        cancellationReasonId: '001',
+      };
+      setAutoFields(nextFields);
 
-        if (response.ok) {
-          const data = await response.json();
-          if (data.config && data.config.providerName) {
-            setBppConfigData(data.config);
-            setBppConfigLoaded(true);
-            setBlockedFromTesting(false);
-          } else {
-            setBlockedFromTesting(true);
-          }
-        } else {
-          setBlockedFromTesting(true);
-        }
-      } catch (e) {
-        console.warn('Failed to load BPP config:', e);
-        setBlockedFromTesting(true);
+      const activeEp = selectedEndpoint || ondcEndpoints[0];
+      const prefilled = data.payloads?.[activeEp.id];
+      if (prefilled) {
+        setGeneratedPayload(prefilled);
+        setCustomPayload(JSON.stringify(prefilled, null, 2));
+        setExpectedResponse(data.expectedResponses?.[activeEp.id] || getExpectedResponseForAction(activeEp.category, nextFields, productsList));
       }
-    };
 
-    if (userId) {
-      loadBPPConfig();
+      if (notify) {
+        toast.success(`AI auto-filled ONDC test suite from ${productsList.length} products & business profile!`);
+      }
+    } catch (err) {
+      console.warn('Auto-fill context fetch error:', err);
+    } finally {
+      setAutoFilling(false);
     }
+  };
+
+  React.useEffect(() => {
+    fetchAutoFillContext(false);
   }, [userId]);
+
+  const handleQuickGenerateBPP = async () => {
+    try {
+      setGeneratingBpp(true);
+      const res = await fetch('/api/bpp/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-Id': userId || 'anonymous',
+        },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to generate BPP Seller App');
+      }
+      toast.success(`One-click BPP Seller App generated (${data.productCount || 0} products)!`);
+      await fetchAutoFillContext(false);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setGeneratingBpp(false);
+    }
+  };
 
   const handleEndpointSelect = (endpoint: APIEndpoint) => {
     setSelectedEndpoint(endpoint);
-    // Generate payload with real products immediately
     generatePayloadForEndpoint(endpoint);
   };
 
-  const generatePayloadForEndpoint = (endpoint: APIEndpoint) => {
-    // Use real products if available
-    const productItems = realProducts.slice(0, 2);
-    const firstProduct = productItems[0];
-    const searchTerm = firstProduct?.name?.split(' ')[0] || '';
+  const generatePayloadForEndpoint = (endpoint: APIEndpoint, overrideFields = autoFields) => {
+    const selectedProd = realProducts.find((p) => String(p.id) === String(overrideFields.selectedProductId)) || realProducts[0];
+    const searchTerm = selectedProd?.name?.split(' ')[0] || '';
+    const itemId = selectedProd ? String(selectedProd.id) : (overrideFields.selectedProductId || 'ITEM-1');
+    const itemPrice = String(selectedProd?.price || 100);
+    const providerId = overrideFields.providerId || bppConfigData?.bpp_id || `provider-${userId || 'anonymous'}`;
+    const domain = overrideFields.domain || bppConfigData?.domain || 'ONDC:RET12';
+    const bppUri = selectedEnvironment === 'local' ? localBppOrigin : overrideFields.bppUri;
 
     const payload = {
       context: {
-        domain: 'nic2004:52110',
+        domain,
         country: 'IND',
-        city: 'std:080',
+        city: `std:${String(overrideFields.pincode || '560').slice(0, 3)}`,
         action: endpoint.id,
         core_version: '1.2.0',
         bap_id: 'buyer-app.ondc.org',
-        bap_uri: 'https://buyer-app.ondc.org/protocol/v1',
-        bpp_id: selectedEnvironment === 'local' ? 'ondc.auto-onboarder.bpp' : 'seller-app.ondc.org',
-        bpp_uri: selectedEnvironment === 'local' ? window.location.origin + '/api/bpp' : 'https://seller-app.ondc.org/protocol/v1',
+        bap_uri: `${typeof window !== 'undefined' ? window.location.origin : ''}/api/ondc/callback`,
+        bpp_id: providerId,
+        bpp_uri: bppUri,
         transaction_id: generateUUID(),
         message_id: generateUUID(),
         timestamp: new Date().toISOString()
       },
-      message: getMessageForAction(endpoint.category, productItems, searchTerm)
+      message: getMessageForAction(
+        endpoint.id.toUpperCase(),
+        [{ id: itemId, quantity: overrideFields.quantity || 1, price: itemPrice }],
+        searchTerm,
+        overrideFields
+      )
     };
 
     setGeneratedPayload(payload);
     setCustomPayload(JSON.stringify(payload, null, 2));
+    setExpectedResponse(getExpectedResponseForAction(endpoint.category, overrideFields, realProducts));
   };
 
   const generatePayload = () => {
     if (!selectedEndpoint) return;
     generatePayloadForEndpoint(selectedEndpoint);
-    toast.success('Payload generated with your products!');
+    toast.success('AI payload auto-filled with your seller profile & catalog!');
   };
 
-  const getMessageForAction = (category: string, products: any[] = [], searchTerm: string = '') => {
+  const getMessageForAction = (
+    actionOrCat: string,
+    products: any[] = [],
+    searchTerm: string = '',
+    fields = autoFields
+  ) => {
     const productItems = products.length > 0
-      ? products.map(p => ({ id: p.id, quantity: { count: 1 } }))
-      : [{ id: 'item-1', quantity: { count: 1 } }];
+      ? products.map(p => ({ id: p.id, quantity: { count: Number(p.quantity) || 1 } }))
+      : [{ id: 'ITEM-1', quantity: { count: 1 } }];
+    const itemPrice = String(products[0]?.price || 100);
+    const providerId = fields.providerId || `provider-${userId || 'anonymous'}`;
 
-    switch (category) {
+    switch (actionOrCat) {
       case 'SEARCH':
         return {
           intent: {
             item: {
               descriptor: {
-                name: searchTerm || '' // Empty string = return all products
+                name: searchTerm || ''
+              }
+            },
+            fulfillment: {
+              end: {
+                location: {
+                  gps: '12.9716,77.5946',
+                  address: { area_code: fields.pincode || '560001' }
+                }
               }
             }
           }
@@ -431,25 +525,35 @@ export default function APITesting() {
       case 'SELECT':
         return {
           order: {
-            provider: { id: `provider-${userId || 'anonymous'}` },
+            provider: { id: providerId, locations: [{ id: 'L1' }] },
             items: productItems
           }
         };
       case 'INIT':
         return {
           order: {
-            provider: { id: `provider-${userId || 'anonymous'}` },
+            provider: { id: providerId, locations: [{ id: 'L1' }] },
             items: productItems,
             billing: {
-              name: 'Test Customer',
-              phone: '9876543210',
-              email: 'test@example.com',
-              address: { city: 'Bangalore', state: 'Karnataka', country: 'IND', area_code: '560001' }
+              name: fields.buyerName || 'ONDC Buyer',
+              phone: fields.buyerPhone || '9876543210',
+              email: fields.buyerEmail || 'buyer@ondc-demo.in',
+              address: {
+                name: fields.buyerName || 'ONDC Buyer',
+                street: fields.buyerAddress || 'MG Road',
+                city: fields.city || 'Bengaluru',
+                state: fields.state || 'Karnataka',
+                country: 'IND',
+                area_code: fields.pincode || '560001'
+              }
             },
             fulfillment: {
               end: {
-                location: { gps: '12.9351929,77.6239478' },
-                contact: { phone: '9876543210' }
+                location: {
+                  gps: '12.9716,77.5946',
+                  address: { city: fields.city || 'Bengaluru', state: fields.state || 'Karnataka', country: 'IND', area_code: fields.pincode || '560001' }
+                },
+                contact: { phone: fields.buyerPhone || '9876543210', email: fields.buyerEmail || 'buyer@ondc-demo.in' }
               }
             }
           }
@@ -457,121 +561,103 @@ export default function APITesting() {
       case 'CONFIRM':
         return {
           order: {
-            provider: { id: `provider-${userId || 'anonymous'}` },
+            id: fields.orderId || `ORD-${Date.now()}`,
+            provider: { id: providerId },
             items: productItems,
-            billing: { name: 'Test Customer', phone: '9876543210', email: 'test@example.com' },
+            billing: {
+              name: fields.buyerName || 'ONDC Buyer',
+              phone: fields.buyerPhone || '9876543210',
+              email: fields.buyerEmail || 'buyer@ondc-demo.in'
+            },
             fulfillments: [{ id: 'F1', type: 'Delivery' }],
-            payment: { type: 'ON-ORDER', status: 'PAID' }
+            payment: {
+              type: 'ON-ORDER',
+              status: 'PAID',
+              params: { amount: itemPrice, currency: 'INR' }
+            }
           }
+        };
+      case 'STATUS':
+      case 'TRACK':
+        return {
+          order_id: fields.orderId || `ORD-${Date.now()}`
+        };
+      case 'CANCEL':
+        return {
+          order_id: fields.orderId || `ORD-${Date.now()}`,
+          cancellation_reason_id: fields.cancellationReasonId || '001'
         };
       default:
         return {};
     }
   };
 
-  const getExpectedResponseForAction = (category: string) => {
+  const getExpectedResponseForAction = (
+    category: string,
+    fields = autoFields,
+    productsList = realProducts
+  ) => {
+    const prod = productsList.find((p) => String(p.id) === String(fields.selectedProductId)) || productsList[0];
+    const providerId = fields.providerId || 'P1';
+    const providerName = fields.providerName || 'ONDC Seller';
+    const domain = fields.domain || 'ONDC:RET12';
+
     switch (category) {
       case 'SEARCH':
         return {
-          context: {
-            action: 'on_search',
-            domain: 'nic2004:52110',
-            core_version: '1.2.0'
-          },
+          context: { action: 'on_search', domain, core_version: '1.2.0' },
           message: {
             catalog: {
-              bpp: {
-                providers: [
-                  {
-                    id: 'P1',
-                    descriptor: { name: 'Coffee Shop' },
-                    items: [
-                      {
-                        id: 'I1',
-                        descriptor: {
-                          name: 'Espresso Coffee',
-                          short_desc: 'Premium espresso coffee'
-                        },
-                        price: { currency: 'INR', value: '150' }
-                      }
-                    ]
-                  }
-                ]
-              }
+              'bpp/providers': [
+                {
+                  id: providerId,
+                  descriptor: { name: providerName },
+                  items: productsList.slice(0, 3).map((p) => ({
+                    id: p.id,
+                    descriptor: { name: p.name, short_desc: (p.description || '').slice(0, 80) },
+                    price: { currency: 'INR', value: String(p.price || 0) }
+                  }))
+                }
+              ]
             }
           }
         };
       case 'SELECT':
         return {
-          context: {
-            action: 'on_select',
-            domain: 'nic2004:52110',
-            core_version: '1.2.0'
-          },
+          context: { action: 'on_select', domain, core_version: '1.2.0' },
           message: {
             order: {
-              provider: { id: 'P1' },
-              items: [{ id: 'I1', quantity: { count: 2 } }],
+              provider: { id: providerId },
+              items: [{ id: prod?.id || 'ITEM-1', quantity: { count: fields.quantity || 1 } }],
               quote: {
-                price: { currency: 'INR', value: '300' },
-                breakup: [
-                  {
-                    title: 'Espresso Coffee',
-                    price: { currency: 'INR', value: '300' }
-                  }
-                ]
+                price: { currency: 'INR', value: String((Number(prod?.price || 0) * (fields.quantity || 1)) + 50) },
+                breakup: [{ title: prod?.name || 'Selected Product', price: { currency: 'INR', value: String(prod?.price || 0) } }]
               }
             }
           }
         };
       case 'INIT':
         return {
-          context: {
-            action: 'on_init',
-            domain: 'nic2004:52110',
-            core_version: '1.2.0'
-          },
+          context: { action: 'on_init', domain, core_version: '1.2.0' },
           message: {
             order: {
-              id: 'O1',
+              id: fields.orderId,
               state: 'Created',
-              provider: { id: 'P1' },
-              items: [{ id: 'I1', quantity: { count: 2 } }],
-              quote: {
-                price: { currency: 'INR', value: '300' }
-              },
-              payment: {
-                uri: 'https://payment-gateway.com/pay',
-                type: 'ON-ORDER'
-              }
+              provider: { id: providerId },
+              items: [{ id: prod?.id || 'ITEM-1', quantity: { count: fields.quantity || 1 } }],
+              payment: { type: 'ON-ORDER', collected_by: 'BAP' }
             }
           }
         };
       case 'CONFIRM':
         return {
-          context: {
-            action: 'on_confirm',
-            domain: 'nic2004:52110',
-            core_version: '1.2.0'
-          },
-          message: {
-            order: {
-              id: 'O1',
-              state: 'Accepted',
-              provider: { id: 'P1' }
-            }
-          }
+          context: { action: 'on_confirm', domain, core_version: '1.2.0' },
+          message: { order: { id: fields.orderId, state: 'Accepted', provider: { id: providerId } } }
         };
       default:
         return {
-          context: {
-            action: 'on_' + category.toLowerCase(),
-            domain: 'nic2004:52110',
-            core_version: '1.2.0'
-          },
-          message: {
-            ack: { status: 'ACK' }
-          }
+          context: { action: 'on_' + category.toLowerCase(), domain, core_version: '1.2.0' },
+          message: { ack: { status: 'ACK' } }
         };
     }
   };
@@ -962,12 +1048,198 @@ export default function APITesting() {
         </div>
       </div>
 
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">API Testing</h1>
-        <p className="text-gray-600 dark:text-gray-400 mt-2">
-          Test ONDC APIs with your real products and view detailed request/response logs.
-        </p>
+      <div className="mb-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">AI-Automated ONDC API Testing</h1>
+          <p className="text-gray-600 dark:text-gray-400 mt-1">
+            Auto-populated from your Supabase Seller Profile, YOLOv11 Product Catalog, and BPP Configuration.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {!bppConfigLoaded && (
+            <Button
+              onClick={handleQuickGenerateBPP}
+              disabled={generatingBpp}
+              variant="outline"
+              className="border-purple-400 text-purple-700 dark:text-purple-300"
+            >
+              <Settings className="h-4 w-4 mr-2" />
+              {generatingBpp ? 'Generating BPP...' : 'One-Click Generate BPP Seller App'}
+            </Button>
+          )}
+          <Button
+            onClick={() => fetchAutoFillContext(true)}
+            disabled={autoFilling}
+            variant="outline"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${autoFilling ? 'animate-spin' : ''}`} />
+            AI Auto-Fill All Fields
+          </Button>
+          <Button
+            onClick={runTestSuite}
+            disabled={isLoading}
+            className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white"
+          >
+            <Zap className="h-4 w-4 mr-2" />
+            {isLoading ? 'Running Lifecycle...' : 'Run AI Full ONDC Lifecycle'}
+          </Button>
+        </div>
       </div>
+
+      {/* Live ONDC KPI Readiness Scorecard */}
+      {kpiSummary && (
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+          <div className="p-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+            <div className="text-xs text-gray-500">Documents (OCR)</div>
+            <div className="text-lg font-bold text-gray-900 dark:text-white">{kpiSummary.documentsProcessed}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+            <div className="text-xs text-gray-500">Catalog Items</div>
+            <div className="text-lg font-bold text-gray-900 dark:text-white">{kpiSummary.catalogProducts}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+            <div className="text-xs text-gray-500">Taxonomy Mapped</div>
+            <div className="text-lg font-bold text-emerald-600">{kpiSummary.taxonomyMapped}/{kpiSummary.catalogProducts}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+            <div className="text-xs text-gray-500">Compliance KPI</div>
+            <div className="text-lg font-bold text-purple-600">{kpiSummary.complianceScore}%</div>
+          </div>
+          <div className="p-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+            <div className="text-xs text-gray-500">BPP Seller App</div>
+            <div className="text-lg font-bold text-blue-600">{kpiSummary.bppConfigured ? 'Ready' : 'Auto-Draft'}</div>
+          </div>
+        </div>
+      )}
+
+      {/* AI Auto-Filled Parameters Panel */}
+      <Card className="mb-6">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Zap className="h-4 w-4 text-purple-600" />
+            AI Auto-Filled ONDC Test Parameters
+          </CardTitle>
+          <CardDescription>
+            Automatically populated from your seller KYC & product catalog — edit any value to regenerate the payload live.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            <div>
+              <Label className="text-xs">Provider ID (BPP ID)</Label>
+              <Input
+                value={autoFields.providerId}
+                onChange={(e) => {
+                  const next = { ...autoFields, providerId: e.target.value };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Catalog Product</Label>
+              <Select
+                value={autoFields.selectedProductId || 'none'}
+                onValueChange={(val) => {
+                  const next = { ...autoFields, selectedProductId: val === 'none' ? '' : val };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select product" />
+                </SelectTrigger>
+                <SelectContent>
+                  {realProducts.length === 0 ? (
+                    <SelectItem value="none">Default Test Item</SelectItem>
+                  ) : (
+                    realProducts.map((p) => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.name} (₹{p.price})
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">Buyer Name</Label>
+              <Input
+                value={autoFields.buyerName}
+                onChange={(e) => {
+                  const next = { ...autoFields, buyerName: e.target.value };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+                className="h-8 text-xs"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Delivery Pincode / City</Label>
+              <Input
+                value={`${autoFields.pincode} — ${autoFields.city}`}
+                onChange={(e) => {
+                  const [pin, ...rest] = e.target.value.split('—').map((s) => s.trim());
+                  const next = { ...autoFields, pincode: pin || autoFields.pincode, city: rest.join(' ') || autoFields.city };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+                className="h-8 text-xs"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Buyer Phone</Label>
+              <Input
+                value={autoFields.buyerPhone}
+                onChange={(e) => {
+                  const next = { ...autoFields, buyerPhone: e.target.value };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+                className="h-8 text-xs"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Buyer Email</Label>
+              <Input
+                value={autoFields.buyerEmail}
+                onChange={(e) => {
+                  const next = { ...autoFields, buyerEmail: e.target.value };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+                className="h-8 text-xs"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">ONDC Order ID (status/track/cancel)</Label>
+              <Input
+                value={autoFields.orderId}
+                onChange={(e) => {
+                  const next = { ...autoFields, orderId: e.target.value };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Domain / Quantity</Label>
+              <Input
+                value={`${autoFields.domain} (Qty: ${autoFields.quantity})`}
+                onChange={(e) => {
+                  const qtyMatch = e.target.value.match(/(\d+)\)?$/);
+                  const next = { ...autoFields, quantity: qtyMatch ? Math.max(1, Number(qtyMatch[1])) : autoFields.quantity };
+                  setAutoFields(next);
+                  if (selectedEndpoint) generatePayloadForEndpoint(selectedEndpoint, next);
+                }}
+                className="h-8 text-xs"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Endpoint Selection */}
@@ -1247,7 +1519,7 @@ export default function APITesting() {
                         <span>{result.endpoint}</span>
                         <div className="flex items-center gap-2">
                           <span className="text-gray-500">{result.responseTime}ms</span>
-                          <Badge variant={result.status === 'PASSED' ? 'default' : 'destructive'} className="text-xs">
+                          <Badge variant={result.status === 'PASSED' || result.status === 'SUCCESS' ? 'default' : 'destructive'} className="text-xs">
                             {result.status}
                           </Badge>
                         </div>

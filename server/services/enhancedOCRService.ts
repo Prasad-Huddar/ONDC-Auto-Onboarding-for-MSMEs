@@ -472,14 +472,7 @@ class EnhancedOCRService {
             }
 
             if (!rawText) {
-                // Last ditch effort: Fallback to Tesseract if enabled
-                console.log('   🔍 Running Fallback Tesseract...');
-                try {
-                    rawText = await this.runTesseractOCR(fileBuffer, mimeType);
-                } catch (tesseractError) {
-                    console.error('   ❌ All OCR strategies failed');
-                    throw new Error('Failed to extract text from document using all available methods');
-                }
+                throw new Error('Failed to extract text from document using PaddleOCR and PDF text recovery');
             }
 
             if (!rawText) {
@@ -794,10 +787,6 @@ class EnhancedOCRService {
             await fs.unlink(tempFile).catch(() => { });
             throw error;
         }
-    }
-
-    private async runTesseractOCR(fileBuffer: Buffer, mimeType: string): Promise<string> {
-        throw new Error('Tesseract OCR is not configured. Please install Tesseract or PaddleOCR dependencies to enable real OCR.');
     }
 
     /**

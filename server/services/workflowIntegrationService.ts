@@ -416,7 +416,7 @@ class WorkflowIntegrationService {
       return { 
         message: 'BPP configuration generated successfully', 
         config_id: config.id,
-        bpp_id: config.bpp_id
+        bpp_id: config.bppId
       };
     } catch (error) {
       console.error('Error generating BPP config:', error);

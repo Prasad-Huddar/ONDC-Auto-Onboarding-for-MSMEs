@@ -1,5 +1,5 @@
 /**
- * OCR Service - Handles document processing with PaddleOCR and Tesseract fallback
+ * OCR Service - Handles document processing with PaddleOCR (PP-OCRv5) + PDF text recovery
  */
 
 type ProgressCallback = (progress: { progress: number; message: string; status: string }) => void;
@@ -38,18 +38,16 @@ export const ocrService = {
     },
 
     /**
-     * Process document with OCR
-     * Tries PaddleOCR first, falls back to Tesseract if needed
+     * Process document with PaddleOCR (PP-OCRv5) & pypdfium2 recovery
      */
-    async processDocument(file: File, documentType: string, authHeaders: any): Promise<OCRResult> {
+    async processDocument(file: File, documentType: string, authHeaders: any, progressId?: string): Promise<OCRResult> {
+        const trackId = progressId || file.name;
         try {
-            // Create FormData
             const formData = new FormData();
             formData.append('file', file);
             formData.append('documentType', documentType);
 
-            // Try PaddleOCR first (backend will handle fallback to Tesseract)
-            this.emitProgress(file.name, 10, 'Uploading document...', 'uploading');
+            this.emitProgress(trackId, 15, 'Uploading document...', 'uploading');
 
             const response = await fetch('/api/business-docs/upload', {
                 method: 'POST',
@@ -57,24 +55,25 @@ export const ocrService = {
                 body: formData
             });
 
-            this.emitProgress(file.name, 50, 'Processing with OCR...', 'processing');
+            this.emitProgress(trackId, 60, 'Extracting text with PaddleOCR...', 'processing');
 
             if (!response.ok) {
-                throw new Error(`Upload failed: ${response.statusText}`);
+                const errJson = await response.json().catch(() => null);
+                throw new Error(errJson?.error || `Upload failed: ${response.statusText}`);
             }
 
             const result = await response.json();
 
-            this.emitProgress(file.name, 90, 'Extracting fields...', 'extracting');
+            this.emitProgress(trackId, 90, 'Extracting & validating fields...', 'extracting');
 
             if (result.success) {
-                this.emitProgress(file.name, 100, 'Processing complete!', 'completed');
+                this.emitProgress(trackId, 100, 'Processing complete!', 'completed');
                 return {
                     success: true,
                     extractedText: result.extractedText || '',
                     extractedFields: result.extractedFields || [],
-                    ocrEngine: result.ocrEngine || 'tesseract',
-                    accuracy: result.accuracy || 0.85,
+                    ocrEngine: result.ocrEngine || result.metadata?.ocrMethod || 'PaddleOCR',
+                    accuracy: result.confidence || result.accuracy || 0.85,
                     documentId: result.documentId || null,
                     validationResult: result.validationResult || null
                 };
@@ -83,7 +82,7 @@ export const ocrService = {
             }
         } catch (error: any) {
             console.error('OCR processing error:', error);
-            this.emitProgress(file.name, 100, 'Processing failed', 'error');
+            this.emitProgress(trackId, 100, error.message || 'Processing failed', 'error');
             return {
                 success: false,
                 error: error.message,

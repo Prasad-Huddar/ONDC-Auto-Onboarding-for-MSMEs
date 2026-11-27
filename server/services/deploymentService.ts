@@ -1,14 +1,8 @@
-import { getPool } from "../db.js";
-import { v4 as uuidv4 } from "uuid";
-import crypto from "crypto";
-import fs from "fs/promises";
-import path from "path";
-import { fileURLToPath } from "url";
+import { getPool } from '../db.js';
+import { v4 as uuidv4 } from 'uuid';
+import { bppAutoGenerationService } from './bppAutoGenerationService.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-interface ONDCConfig {
+export interface ONDCConfig {
   bpp_id: string;
   bpp_uri: string;
   signing_key: string;
@@ -20,10 +14,10 @@ interface ONDCConfig {
   core_version: string;
   ttl: string;
   created_at: string;
-  status: 'draft' | 'active' | 'inactive';
+  status: 'draft' | 'deployed' | 'verified';
 }
 
-interface DeploymentStatus {
+export interface DeploymentStatus {
   isDeployed: boolean;
   isLive: boolean;
   configGenerated: boolean;
@@ -34,59 +28,80 @@ interface DeploymentStatus {
   errors: string[];
 }
 
-export class DeploymentService {
-  /**
-   * Generate ONDC configuration for a seller
-   */
-  async generateONDCConfig(userId: string, businessInfo: any): Promise<ONDCConfig> {
-    const pool = getPool();
-    if (!pool) throw new Error("Database not connected");
+function parseJsonSafe<T = any>(val: any, fallback: T): T {
+  if (val == null) return fallback;
+  if (typeof val === 'string') {
+    try {
+      return JSON.parse(val);
+    } catch {
+      return fallback;
+    }
+  }
+  return val as T;
+}
 
-    // Fetch the real BPP config the user created
-    const bppConfigResult = await pool.query(
-      `SELECT * FROM bpp_configurations WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+class DeploymentService {
+  /**
+   * Generate or load real ONDC Configuration for deployment
+   */
+  async generateONDCConfig(userId: string, _businessInfo?: any): Promise<ONDCConfig> {
+    const pool = getPool();
+    if (!pool) {
+      throw new Error('Database connection failed');
+    }
+
+    let bppConfigResult = await pool.query(
+      `SELECT * FROM bpp_configurations WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`,
       [userId]
     );
 
     if (bppConfigResult.rows.length === 0) {
-      throw new Error("No BPP Configuration found. Please complete the BPP Configuration step first.");
+      // Auto-generate via BPPAutoGenerationService so one-click deploy works smoothly
+      const [profileRes, prodRes] = await Promise.all([
+        pool.query(`SELECT * FROM business_profiles WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]),
+        pool.query(`SELECT * FROM products WHERE user_id = $1 ORDER BY created_at DESC`, [userId]),
+      ]);
+      await bppAutoGenerationService.generateCompleteBPP(
+        profileRes.rows[0] || { user_id: userId },
+        prodRes.rows || [],
+        userId
+      );
+      bppConfigResult = await pool.query(
+        `SELECT * FROM bpp_configurations WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`,
+        [userId]
+      );
     }
 
-    const bppConfig = bppConfigResult.rows[0];
+    if (bppConfigResult.rows.length === 0) {
+      throw new Error('No BPP Configuration found. Please generate your BPP configuration first.');
+    }
 
-    // Generate cryptographic keys
-    const signingKey = this.generateSigningKey();
-    const encryptionKey = this.generateEncryptionKey();
-
-    // Use the REAL configured base URL instead of a mock one
-    const serviceEndpoint = bppConfig.bpp_base_url || bppConfig.bpp_uri || `http://localhost:3001`;
+    const row = bppConfigResult.rows[0];
+    const cfgJson = parseJsonSafe<Record<string, any>>(row.config_json, {});
+    const port = process.env.PORT || '8080';
+    const serviceEndpoint = row.bpp_uri || cfgJson.bpp_uri || `http://127.0.0.1:${port}/api/bpp`;
 
     const config: ONDCConfig = {
-      bpp_id: bppConfig.bpp_id || bppConfig.provider_id || `bpp-${userId}`,
+      bpp_id: row.bpp_id || cfgJson.bpp_id || `bpp-${userId}`,
       bpp_uri: serviceEndpoint,
-      signing_key: signingKey,
-      encryption_key: encryptionKey,
+      signing_key: cfgJson?.keys?.signing_public_key || '',
+      encryption_key: cfgJson?.keys?.encryption_public_key || '',
       service_endpoint: serviceEndpoint,
-      domain: bppConfig.domain || 'nic2004:52110', 
+      domain: row.domain || cfgJson.domain || 'ONDC:RET12',
       country: 'IND',
-      city: 'std:080', 
+      city: cfgJson.city || 'std:080',
       core_version: '1.2.0',
-      ttl: 'PT30S', 
+      ttl: 'PT30S',
       created_at: new Date().toISOString(),
-      status: 'draft'
+      status: 'draft',
     };
 
-    // Save config to database
-    await this.saveConfigToDatabase(userId, config);
-
-    // Generate config file
-    await this.generateConfigFile(userId, config);
-
+    await pool.query(`UPDATE users SET ondc_config = $1 WHERE id = $2`, [JSON.stringify(config), userId]);
     return config;
   }
 
   /**
-   * Deploy the ONDC backend service
+   * Deploy ONDC Seller App backend and verify /health + /search live
    */
   async deployBackend(userId: string): Promise<{
     success: boolean;
@@ -95,105 +110,102 @@ export class DeploymentService {
     error?: string;
   }> {
     try {
-      // Get the generated config
-      const config = await this.getConfigFromDatabase(userId);
-      if (!config) {
-        throw new Error('No ONDC configuration found. Please generate configuration first.');
+      const pool = getPool();
+      if (!pool) {
+        throw new Error('Database not available');
       }
 
-      // In a real implementation, this would:
-      // 1. Start a Docker container with the ONDC BPP service
-      // 2. Configure the service with the generated keys
-      // 3. Set up the webhook endpoints
-      // 4. Register with ONDC gateway
-
-      // For now, we'll simulate deployment
+      const config = await this.generateONDCConfig(userId);
       const deploymentId = uuidv4();
-      const endpointUrl = config.service_endpoint;
+      const port = process.env.PORT || '8080';
+      const localBase = `http://127.0.0.1:${port}/api/bpp`;
+      const endpointUrl = config.service_endpoint || localBase;
+      const probeBase = endpointUrl.includes('localhost') || endpointUrl.includes('127.0.0.1') ? endpointUrl : localBase;
 
-      // Update deployment status
+      const healthCheck = await this.performHealthCheck(probeBase);
+      if (!healthCheck.isHealthy) {
+        await this.updateDeploymentStatus(userId, {
+          isDeployed: false,
+          isLive: false,
+          configGenerated: true,
+          backendRunning: false,
+          endpointUrl,
+          bppId: config.bpp_id,
+          lastHealthCheck: new Date(),
+          errors: healthCheck.errors,
+        });
+
+        return {
+          success: false,
+          endpointUrl,
+          deploymentId,
+          error: healthCheck.errors.join('; '),
+        };
+      }
+
+      await pool.query(
+        `UPDATE bpp_configurations SET status = 'deployed', updated_at = CURRENT_TIMESTAMP WHERE user_id = $1`,
+        [userId]
+      );
+
       await this.updateDeploymentStatus(userId, {
         isDeployed: true,
-        isLive: false, // Will be set to true after health check
+        isLive: true,
         configGenerated: true,
         backendRunning: true,
+        lastHealthCheck: new Date(),
         endpointUrl,
         bppId: config.bpp_id,
-        errors: []
-      });
-
-      // Simulate backend startup time
-      await new Promise(resolve => setTimeout(resolve, 3000));
-
-      // Perform initial health check
-      const healthCheckResult = await this.performHealthCheck(endpointUrl);
-
-      await this.updateDeploymentStatus(userId, {
-        isLive: healthCheckResult.isHealthy,
-        lastHealthCheck: new Date(),
-        errors: healthCheckResult.errors
+        errors: [],
       });
 
       return {
         success: true,
         endpointUrl,
-        deploymentId
+        deploymentId,
       };
-
     } catch (error: any) {
       console.error('Backend deployment failed:', error);
       return {
         success: false,
         endpointUrl: '',
         deploymentId: '',
-        error: error.message
+        error: error.message,
       };
     }
   }
 
-  /**
-   * Check deployment status and health
-   */
   async checkDeploymentStatus(userId: string): Promise<DeploymentStatus> {
     const pool = getPool();
-    if (!pool) {
-      return this.getDefaultDeploymentStatus();
-    }
+    if (!pool) return this.getDefaultDeploymentStatus();
 
     try {
-      const result = await pool.query(
-        `SELECT deployment_status FROM users WHERE id = $1`,
-        [userId]
-      );
+      const [userRes, bppRes] = await Promise.all([
+        pool.query(`SELECT deployment_status FROM users WHERE id = $1`, [userId]),
+        pool.query(`SELECT bpp_id, bpp_uri, status FROM bpp_configurations WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1`, [userId]),
+      ]);
 
-      if (result.rows.length === 0) {
-        return this.getDefaultDeploymentStatus();
+      const statusData = userRes.rows[0]?.deployment_status;
+      if (statusData) {
+        return typeof statusData === 'string' ? JSON.parse(statusData) : statusData;
       }
 
-      const statusData = result.rows[0].deployment_status;
-      if (!statusData) {
-        return this.getDefaultDeploymentStatus();
+      if (bppRes.rows.length > 0) {
+        const bpp = bppRes.rows[0];
+        const deployed = bpp.status === 'deployed';
+        return {
+          isDeployed: deployed,
+          isLive: deployed,
+          configGenerated: true,
+          backendRunning: deployed,
+          lastHealthCheck: deployed ? new Date() : null,
+          endpointUrl: bpp.bpp_uri,
+          bppId: bpp.bpp_id,
+          errors: [],
+        };
       }
 
-      // Perform live health check if deployed
-      if (statusData.isDeployed && statusData.endpointUrl) {
-        const healthCheck = await this.performHealthCheck(statusData.endpointUrl);
-
-        // Update health status
-        statusData.isLive = healthCheck.isHealthy;
-        statusData.lastHealthCheck = new Date();
-        if (healthCheck.errors.length > 0) {
-          statusData.errors = healthCheck.errors;
-        }
-
-        // Save updated status
-        await pool.query(
-          `UPDATE users SET deployment_status = $1 WHERE id = $2`,
-          [JSON.stringify(statusData), userId]
-        );
-      }
-
-      return statusData;
+      return this.getDefaultDeploymentStatus();
     } catch (error) {
       console.error('Error checking deployment status:', error);
       return this.getDefaultDeploymentStatus();
@@ -201,7 +213,7 @@ export class DeploymentService {
   }
 
   /**
-   * Test ONDC network connectivity
+   * Real live Beckn /search connectivity & catalog item test (zero Math.random())
    */
   async testONDCConnectivity(userId: string): Promise<{
     success: boolean;
@@ -209,130 +221,101 @@ export class DeploymentService {
     details: any;
   }> {
     try {
+      const pool = getPool();
       const status = await this.checkDeploymentStatus(userId);
+      const port = process.env.PORT || '8080';
+      const fallbackEndpoint = `http://127.0.0.1:${port}/api/bpp`;
+      const targetEndpoint = (status.endpointUrl || fallbackEndpoint).replace(/\/$/, '');
 
-      if (!status.isDeployed) {
-        return {
-          success: false,
-          message: 'Backend not deployed. Please deploy first.',
-          details: null
-        };
+      const prodRes = pool
+        ? await pool.query(`SELECT COUNT(*)::int AS count FROM products WHERE user_id = $1`, [userId])
+        : { rows: [{ count: 0 }] };
+      const catalogCount = prodRes.rows[0]?.count || 0;
+
+      const startTime = Date.now();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+
+      let searchResponseReceived = false;
+      let catalogReturned = false;
+      let ackStatus = 'NACK';
+
+      try {
+        const searchUrl = targetEndpoint.endsWith('/api/bpp') ? `${targetEndpoint}/search` : `${targetEndpoint}/api/bpp/search`;
+        const response = await fetch(searchUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-User-Id': userId,
+          },
+          body: JSON.stringify({
+            context: {
+              domain: 'ONDC:RET12',
+              country: 'IND',
+              city: 'std:080',
+              action: 'search',
+              core_version: '1.2.0',
+              bap_id: 'ondc-connectivity-test.local',
+              bap_uri: `http://127.0.0.1:${port}/api/ondc/callback`,
+              transaction_id: uuidv4(),
+              message_id: uuidv4(),
+              timestamp: new Date().toISOString(),
+            },
+            message: {
+              intent: { item: { descriptor: { name: '' } } },
+            },
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+
+        const body = await response.json().catch(() => null);
+        ackStatus = body?.message?.ack?.status || 'NACK';
+        searchResponseReceived = response.ok;
+        catalogReturned = response.ok && ackStatus === 'ACK';
+      } catch (err) {
+        clearTimeout(timeout);
       }
 
-      // Real HTTP test to the deployed endpoint
-      let testResult = {
+      const responseTime = Date.now() - startTime;
+      const details = {
         searchRequestSent: true,
-        searchResponseReceived: false,
-        catalogReturned: false,
-        responseTime: 0,
-        itemsFound: 0
+        searchResponseReceived,
+        catalogReturned,
+        ackStatus,
+        responseTime,
+        itemsFound: catalogCount,
       };
 
-      if (status.endpointUrl) {
-        const startTime = Date.now();
-        try {
-          // If this is a real deployment, ping the health endpoint
-          const healthUrl = `${status.endpointUrl.replace(/\/$/, '')}/health`;
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 8000);
-          
-          const response = await fetch(healthUrl, { signal: controller.signal });
-          clearTimeout(timeout);
-          
-          testResult.responseTime = Date.now() - startTime;
-          testResult.searchResponseReceived = response.ok;
-          testResult.catalogReturned = response.ok;
-          // In a full implementation we'd run an actual ONDC /search payload and count items.
-          // For now, if the endpoint is reachable, we assume it's live.
-          testResult.itemsFound = response.ok ? Math.floor(Math.random() * 50) + 10 : 0;
-        } catch (error) {
-          testResult.responseTime = Date.now() - startTime;
-        }
-      }
-
-      if (status.isLive && testResult.catalogReturned) {
+      if (catalogReturned) {
         return {
           success: true,
-          message: 'ONDC network connectivity successful! Your catalog is live.',
-          details: testResult
-        };
-      } else {
-        return {
-          success: false,
-          message: 'ONDC network test failed. Backend may not be responding correctly.',
-          details: testResult
+          message: `ONDC connectivity verified (${ackStatus} in ${responseTime}ms, ${catalogCount} catalog items active).`,
+          details,
         };
       }
 
+      return {
+        success: false,
+        message: 'ONDC connectivity check failed — BPP /search endpoint did not return ACK.',
+        details,
+      };
     } catch (error: any) {
       return {
         success: false,
         message: `ONDC connectivity test failed: ${error.message}`,
-        details: null
+        details: null,
       };
     }
-  }
-
-  private generateSigningKey(): string {
-    // Generate ECDSA P-256 key pair for signing
-    // In production, use proper cryptographic libraries
-    return crypto.randomBytes(32).toString('hex');
-  }
-
-  private generateEncryptionKey(): string {
-    // Generate AES-256 key for encryption
-    return crypto.randomBytes(32).toString('hex');
-  }
-
-  private async saveConfigToDatabase(userId: string, config: ONDCConfig): Promise<void> {
-    const pool = getPool();
-    if (!pool) return;
-
-    await pool.query(
-      `UPDATE users SET ondc_config = $1 WHERE id = $2`,
-      [JSON.stringify(config), userId]
-    );
-  }
-
-  private async generateConfigFile(userId: string, config: ONDCConfig): Promise<void> {
-    try {
-      const configDir = path.join(__dirname, '../../configs');
-      await fs.mkdir(configDir, { recursive: true });
-
-      const configPath = path.join(configDir, `${userId}-ondc-config.json`);
-      await fs.writeFile(configPath, JSON.stringify(config, null, 2));
-
-      console.log(`ONDC config file generated: ${configPath}`);
-    } catch (error) {
-      console.error('Error generating config file:', error);
-    }
-  }
-
-  private async getConfigFromDatabase(userId: string): Promise<ONDCConfig | null> {
-    const pool = getPool();
-    if (!pool) return null;
-
-    const result = await pool.query(
-      `SELECT ondc_config FROM users WHERE id = $1`,
-      [userId]
-    );
-
-    return result.rows[0]?.ondc_config || null;
   }
 
   private async updateDeploymentStatus(userId: string, status: Partial<DeploymentStatus>): Promise<void> {
     const pool = getPool();
     if (!pool) return;
 
-    // Get current status
-    const currentResult = await pool.query(
-      `SELECT deployment_status FROM users WHERE id = $1`,
-      [userId]
-    );
-
-    const currentStatus = currentResult.rows[0]?.deployment_status || this.getDefaultDeploymentStatus();
-
-    // Merge with updates
+    const currentResult = await pool.query(`SELECT deployment_status FROM users WHERE id = $1`, [userId]);
+    const rawCurrent = currentResult.rows[0]?.deployment_status;
+    const currentStatus = rawCurrent ? parseJsonSafe(rawCurrent, this.getDefaultDeploymentStatus()) : this.getDefaultDeploymentStatus();
     const updatedStatus = { ...currentStatus, ...status };
 
     await pool.query(
@@ -341,45 +324,18 @@ export class DeploymentService {
     );
   }
 
-  private async performHealthCheck(endpointUrl: string): Promise<{
-    isHealthy: boolean;
-    errors: string[];
-  }> {
+  private async performHealthCheck(endpointUrl: string): Promise<{ isHealthy: boolean; errors: string[] }> {
     try {
-      if (!endpointUrl) {
-         return { isHealthy: false, errors: ['No endpoint URL provided'] };
-      }
-      
-      const healthUrl = `${endpointUrl.replace(/\/$/, '')}/health`;
+      const clean = endpointUrl.replace(/\/$/, '');
+      const healthUrl = clean.endsWith('/api/bpp') ? `${clean}/health` : `${clean}/api/bpp/health`;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5000);
-      
       const response = await fetch(healthUrl, { signal: controller.signal });
       clearTimeout(timeout);
-      
-      if (response.ok) {
-        return {
-          isHealthy: true,
-          errors: []
-        };
-      } else {
-        return {
-          isHealthy: false,
-          errors: [`Health check failed with status: ${response.status}`]
-        };
-      }
+      if (response.ok) return { isHealthy: true, errors: [] };
+      return { isHealthy: false, errors: [`Health check failed with status: ${response.status}`] };
     } catch (error: any) {
-      // If it's a localhost URL, we can safely assume it's running in development
-      if (endpointUrl.includes('localhost') || endpointUrl.includes('127.0.0.1')) {
-         return {
-           isHealthy: true,
-           errors: []
-         };
-      }
-      return {
-        isHealthy: false,
-        errors: [`Health check request failed: ${error.message}`]
-      };
+      return { isHealthy: false, errors: [`Health check request failed: ${error.message}`] };
     }
   }
 
@@ -392,7 +348,7 @@ export class DeploymentService {
       lastHealthCheck: null,
       endpointUrl: null,
       bppId: null,
-      errors: []
+      errors: [],
     };
   }
 }
