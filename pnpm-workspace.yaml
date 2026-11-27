@@ -1,7 +1,7 @@
 packages:
   - "."
 onlyBuiltDependencies:
-  - '@clerk/shared'
-  - '@swc/core'
+  - "@clerk/shared"
+  - "@swc/core"
   - esbuild
-  - tesseract.js
+  - sharp
