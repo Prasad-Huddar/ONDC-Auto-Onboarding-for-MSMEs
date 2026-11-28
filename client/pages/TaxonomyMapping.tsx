@@ -95,7 +95,7 @@ const ondcTaxonomy: Record<string, string> = {
   'Health & Personal Care': 'nic2004:20221',
   'Home & Garden': 'nic2004:46411',
   'Sports & Fitness': 'nic2004:32301',
-  'Automotive': 'nic2004:29301',
+  'Automotive': 'nic2004:50300',
   'Books & Media': 'nic2004:58111',
   'Toys & Games': 'nic2004:32401',
   'Office & Business': 'nic2004:52110',
@@ -160,43 +160,88 @@ export default function TaxonomyMapping() {
         console.log('TaxonomyMapping: Fetching fresh products from database...');
 
         // ALWAYS fetch products from API - ignore workflow cache
+        let apiProducts: any[] = [];
         const response = await fetch('/api/products', { headers: authHeaders });
         if (response.ok) {
-          const apiProducts = await response.json();
-          console.log('TaxonomyMapping: Received products:', apiProducts.length);
-          console.log('TaxonomyMapping: Products:', apiProducts.map((p: any) => ({ name: p.name, taxonomyCode: p.taxonomyCode })));
-
-          const userProducts = apiProducts.map((product: any) => ({
-            ...product,
-            confidence: product.confidence ?? product.attributes?.taxonomyConfidence,
-            subcategory: product.subcategory || product.attributes?.subcategory || '',
-            hsn: product.hsn || product.hsnCode || product.attributes?.hsnCode || '',
-          }));
-
-          if (userProducts.length === 0) {
-            toast.warning('No products found in database. Please upload product images in Product Catalog first.');
-            setLoading(false);
-            return;
-          }
-
-          console.log(`TaxonomyMapping: Loaded ${userProducts.length} products from database`);
-          setProducts(userProducts);
-
-          // Initialize mappings based on actual product categories
-          const initialMappings: Record<string, string> = {};
-          userProducts.forEach((product: Product) => {
-            if (!initialMappings[product.category]) {
-              // Use existing taxonomy code if available, otherwise map from category
-              initialMappings[product.category] = product.taxonomyCode || 
-                ondcTaxonomy[product.category as keyof typeof ondcTaxonomy] || 
-                'nic2004:52110';
-            }
-          });
-          setTaxonomyMappings(initialMappings);
+          apiProducts = await response.json();
         } else {
           console.error('TaxonomyMapping: Failed to fetch products:', response.status);
           toast.error('Failed to load products from database');
+          setLoading(false);
+          return;
         }
+
+        // Seamless recovery: if database has no products yet, check cached analyzed items from Product Catalog
+        if (apiProducts.length === 0) {
+          const cacheKey = `ondc_analyzed_items_${userId || 'anonymous'}`;
+          const rawCached = localStorage.getItem(cacheKey) || localStorage.getItem('ondc_analyzed_items_anonymous');
+          if (rawCached) {
+            try {
+              const cachedItems = JSON.parse(rawCached);
+              if (Array.isArray(cachedItems) && cachedItems.length > 0) {
+                console.log(`TaxonomyMapping: Syncing ${cachedItems.length} analyzed items to database...`);
+                for (const item of cachedItems) {
+                  await fetch('/api/products', {
+                    method: 'POST',
+                    headers: authHeaders,
+                    body: JSON.stringify({
+                      name: item.name || 'ONDC Product',
+                      description: item.description || `${item.color ? item.color + ' ' : ''}${item.name || 'Product'}`.trim(),
+                      category: item.category || 'General',
+                      subcategory: item.subcategory || '',
+                      taxonomyCode: item.taxonomyCode || 'nic2004:52110',
+                      price: Number(item.price) || 299,
+                      mrp: Number(item.price) ? Math.round(Number(item.price) * 1.15) : 349,
+                      hsn: item.hsn || '',
+                      tags: item.detectedObjects || [item.name].filter(Boolean),
+                      inStock: true,
+                      stockQuantity: 25,
+                      ondcCompliant: true,
+                    }),
+                  });
+                }
+                localStorage.removeItem(cacheKey);
+                localStorage.removeItem('ondc_analyzed_items_anonymous');
+                const reloadResp = await fetch('/api/products', { headers: authHeaders });
+                if (reloadResp.ok) {
+                  apiProducts = await reloadResp.json();
+                }
+              }
+            } catch (syncErr) {
+              console.warn('TaxonomyMapping: Failed syncing cached analyzed items:', syncErr);
+            }
+          }
+        }
+
+        console.log('TaxonomyMapping: Received products:', apiProducts.length);
+        console.log('TaxonomyMapping: Products:', apiProducts.map((p: any) => ({ name: p.name, taxonomyCode: p.taxonomyCode })));
+
+        const userProducts = apiProducts.map((product: any) => ({
+          ...product,
+          confidence: product.confidence ?? product.attributes?.taxonomyConfidence,
+          subcategory: product.subcategory || product.attributes?.subcategory || '',
+          hsn: product.hsn || product.hsnCode || product.attributes?.hsnCode || '',
+        }));
+
+        if (userProducts.length === 0) {
+          toast.warning('No products found in database. Please upload product images in Product Catalog first.');
+          setLoading(false);
+          return;
+        }
+
+        console.log(`TaxonomyMapping: Loaded ${userProducts.length} products from database`);
+        setProducts(userProducts);
+
+        // Initialize mappings based on actual product categories
+        const initialMappings: Record<string, string> = {};
+        userProducts.forEach((product: Product) => {
+          if (!initialMappings[product.category]) {
+            initialMappings[product.category] = product.taxonomyCode ||
+              ondcTaxonomy[product.category as keyof typeof ondcTaxonomy] ||
+              'nic2004:52110';
+          }
+        });
+        setTaxonomyMappings(initialMappings);
       } catch (error) {
         console.error('Error loading products:', error);
         toast.error('Failed to load products');
@@ -215,7 +260,7 @@ export default function TaxonomyMapping() {
       setAutoMappedCount(0);
 
       const authHeaders = {
-        'X-User-Id': userId,
+        'X-User-Id': userId || 'anonymous',
         'Content-Type': 'application/json',
       };
 
@@ -359,7 +404,7 @@ export default function TaxonomyMapping() {
   const updateProductTaxonomy = async (productId: string, newTaxonomyCode: string) => {
     try {
       const authHeaders = {
-        'X-User-Id': userId,
+        'X-User-Id': userId || 'anonymous',
         'Content-Type': 'application/json',
       };
 
@@ -394,6 +439,10 @@ export default function TaxonomyMapping() {
                 subcategory: selectedOption?.subcategory || product.subcategory,
                 hsn: selectedOption?.hsn || product.hsn,
                 confidence: 1.0,
+                attributes: {
+                  ...(product.attributes || {}),
+                  ondcDomain: selectedOption?.domain || (product.attributes as any)?.ondcDomain,
+                } as any,
               }
             : product
         ));
@@ -619,7 +668,7 @@ export default function TaxonomyMapping() {
               <Button
                 onClick={autoMapTaxonomy}
                 disabled={isValidating || totalProducts === 0}
-                className="bg-blue-600 hover:bg-blue-700"
+                className="bg-blue-600 hover:bg-blue-700 text-white"
               >
                 {isValidating ? (
                   <>
@@ -654,10 +703,25 @@ export default function TaxonomyMapping() {
           </CardHeader>
           <CardContent>
             {filteredProducts.length === 0 ? (
-              <div className="text-center py-12">
-                <Package className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">No products found</h3>
-                <p className="text-gray-500">Try adjusting your search or generate products first.</p>
+              <div className="text-center py-12 space-y-4">
+                <Package className="mx-auto h-12 w-12 text-gray-400" />
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">No products found</h3>
+                  <p className="text-gray-500 dark:text-gray-400">
+                    {products.length === 0
+                      ? 'Analyze or generate products in Product Catalog first, then return here to map ONDC taxonomy codes.'
+                      : 'Try adjusting your search filter.'}
+                  </p>
+                </div>
+                {products.length === 0 && (
+                  <Button
+                    onClick={() => navigate('/product-catalog')}
+                    className="bg-purple-600 hover:bg-purple-700 text-white"
+                  >
+                    <Package className="h-4 w-4 mr-2" />
+                    Go to Product Catalog
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">

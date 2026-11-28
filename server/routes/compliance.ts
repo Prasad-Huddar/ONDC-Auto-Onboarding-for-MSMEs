@@ -826,7 +826,12 @@ async function mapAndPersistProductTaxonomy(
   });
 
   if (pool && product.id) {
+    const existingMeta = typeof product.metadata === 'string'
+      ? (() => { try { return JSON.parse(product.metadata); } catch { return {}; } })()
+      : (product.metadata || {});
+
     const updatedAttrs = {
+      ...(existingMeta.attributes || {}),
       ...attrs,
       ondcDomain: result.ondcDomain,
       subcategory: result.subcategory,
@@ -836,19 +841,30 @@ async function mapAndPersistProductTaxonomy(
       taxonomyReasoning: result.reasoning,
     };
 
+    const updatedMeta = {
+      ...existingMeta,
+      attributes: updatedAttrs,
+      ai_analysis: {
+        ...(existingMeta.ai_analysis || {}),
+        confidence: result.confidence,
+      },
+    };
+
     await pool.query(
       `UPDATE products
        SET taxonomy_code = $1,
            hsn = COALESCE(NULLIF(hsn, ''), $2),
-           category = COALESCE(NULLIF(category, ''), $3),
-           attributes = $4,
+           category = COALESCE(NULLIF($3, ''), category),
+           subcategory = $4,
+           metadata = $5,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id::text = $5 AND user_id = $6`,
+       WHERE id::text = $6 AND user_id = $7`,
       [
         result.taxonomyCode,
         result.hsnCode,
         result.category,
-        JSON.stringify(updatedAttrs),
+        result.subcategory || "",
+        JSON.stringify(updatedMeta),
         String(product.id),
         userId,
       ]
@@ -991,31 +1007,43 @@ export const saveTaxonomyMappingRoute: RequestHandler = async (req, res) => {
       `SELECT * FROM products WHERE id::text = $1 AND user_id = $2 LIMIT 1`,
       [String(productId), userId]
     );
-    const existingAttrs = prodRes.rows?.[0]?.attributes
-      ? (typeof prodRes.rows[0].attributes === 'string' ? JSON.parse(prodRes.rows[0].attributes) : prodRes.rows[0].attributes)
+    const prodRow = prodRes.rows?.[0];
+    const existingMeta = prodRow?.metadata
+      ? (typeof prodRow.metadata === 'string' ? JSON.parse(prodRow.metadata) : prodRow.metadata)
       : {};
 
     const updatedAttrs = {
-      ...existingAttrs,
-      ondcDomain: mapping.ondcDomain || existingAttrs.ondcDomain || "ONDC:RET12",
-      subcategory: mapping.subcategory || existingAttrs.subcategory || "",
-      hsnCode: mapping.hsnCode || existingAttrs.hsnCode || "",
+      ...(existingMeta.attributes || {}),
+      ondcDomain: mapping.ondcDomain || existingMeta.attributes?.ondcDomain || "ONDC:RET12",
+      subcategory: mapping.subcategory || existingMeta.attributes?.subcategory || "",
+      hsnCode: mapping.hsnCode || existingMeta.attributes?.hsnCode || "",
       taxonomyConfidence: mapping.confidence ?? 1.0,
+    };
+
+    const updatedMeta = {
+      ...existingMeta,
+      attributes: updatedAttrs,
+      ai_analysis: {
+        ...(existingMeta.ai_analysis || {}),
+        confidence: mapping.confidence ?? 1.0,
+      },
     };
 
     await pool.query(
       `UPDATE products
        SET taxonomy_code = $1,
            category = COALESCE(NULLIF($2, ''), category),
-           hsn = COALESCE(NULLIF($3, ''), hsn),
-           attributes = $4,
+           subcategory = COALESCE(NULLIF($3, ''), subcategory),
+           hsn = COALESCE(NULLIF($4, ''), hsn),
+           metadata = $5,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id::text = $5 AND user_id = $6`,
+       WHERE id::text = $6 AND user_id = $7`,
       [
         mapping.ondcTaxonomyCode,
         mapping.category || "",
+        mapping.subcategory || "",
         mapping.hsnCode || "",
-        JSON.stringify(updatedAttrs),
+        JSON.stringify(updatedMeta),
         String(productId),
         userId,
       ]

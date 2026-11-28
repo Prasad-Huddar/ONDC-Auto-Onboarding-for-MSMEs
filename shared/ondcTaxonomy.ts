@@ -48,7 +48,7 @@ export const ONDC_TAXONOMY: Record<string, TaxonomyCategory> = {
         subcategories: [
             { code: 'nic2004:14101', domain: 'ONDC:RET12', name: 'Clothing & Apparel', hsn: '61091000', gstRate: 12, requiredAttributes: ['size', 'color', 'fabric', 'gender'], keywords: ['shirt', 't-shirt', 'tshirt', 'pants', 'trousers', 'jeans', 'dress', 'kurta', 'saree', 'jacket', 'hoodie', 'sweater', 'jersey', 'clothing', 'apparel'] },
             { code: 'nic2004:14102', domain: 'ONDC:RET12', name: 'Bags & Luggage', hsn: '42022200', gstRate: 18, requiredAttributes: ['color', 'material', 'capacity'], keywords: ['bag', 'backpack', 'handbag', 'purse', 'wallet', 'suitcase', 'luggage', 'leather'] },
-            { code: 'nic2004:14103', domain: 'ONDC:RET12', name: 'Footwear', hsn: '64041100', gstRate: 12, requiredAttributes: ['size', 'color', 'gender', 'sole_material'], keywords: ['shoe', 'shoes', 'sneaker', 'running shoe', 'sandal', 'sandals', 'boot', 'boots', 'slipper', 'loafer', 'footwear'] },
+            { code: 'nic2004:14103', domain: 'ONDC:RET12', name: 'Footwear', hsn: '64041100', gstRate: 12, requiredAttributes: ['size', 'color', 'gender', 'sole_material'], keywords: ['shoe', 'shoes', 'sneaker', 'sneakers', 'running shoe', 'running shoes', 'sandal', 'sandals', 'boot', 'boots', 'slipper', 'slippers', 'flip flop', 'flip flops', 'flip-flop', 'slides', 'chappal', 'chappals', 'clog', 'clogs', 'loafer', 'loafers', 'heel', 'heels', 'footwear'] },
             { code: 'nic2004:14104', domain: 'ONDC:RET12', name: 'Fashion Accessories', hsn: '91021100', gstRate: 18, requiredAttributes: ['color', 'brand', 'material'], keywords: ['watch', 'wristwatch', 'sunglasses', 'eyeglass', 'belt', 'tie', 'scarf', 'hat', 'cap', 'umbrella'] }
         ],
         keywords: ['fashion', 'clothing', 'apparel', 'wear', 'garments', 'footwear', 'textile']
@@ -63,10 +63,10 @@ export const ONDC_TAXONOMY: Record<string, TaxonomyCategory> = {
         gstRate: 18,
         requiredAttributes: ['brand', 'model', 'warranty', 'color'],
         subcategories: [
-            { code: 'nic2004:26401', domain: 'ONDC:RET14', name: 'Mobiles & Audio/Video', hsn: '85171300', gstRate: 18, requiredAttributes: ['brand', 'model', 'color', 'warranty'], keywords: ['phone', 'smartphone', 'iphone', 'mobile', 'cell phone', 'tv', 'television', 'camera', 'headphone', 'earphone', 'earbud', 'speaker', 'charger', 'cable', 'remote'] },
+            { code: 'nic2004:26401', domain: 'ONDC:RET14', name: 'Mobiles & Audio/Video', hsn: '85171300', gstRate: 18, requiredAttributes: ['brand', 'model', 'color', 'warranty'], keywords: ['phone', 'smartphone', 'iphone', 'mobile', 'cell phone', 'tv', 'television', 'camera', 'headphone', 'headphones', 'wireless headphones', 'earphone', 'earphones', 'earbud', 'earbuds', 'neckband', 'speaker', 'bluetooth speaker', 'charger', 'wall charger', 'usb charger', 'usb', 'power adapter', 'charger adapter', 'power bank', 'charging cable', 'cable', 'remote'] },
             { code: 'nic2004:30010', domain: 'ONDC:RET14', name: 'Computers & IT', hsn: '84713010', gstRate: 18, requiredAttributes: ['brand', 'model', 'ram', 'storage'], keywords: ['laptop', 'computer', 'pc', 'macbook', 'keyboard', 'mouse', 'monitor', 'printer', 'router', 'tablet', 'ipad'] },
-            { code: 'nic2004:27101', domain: 'ONDC:RET15', name: 'Electrical Equipment', hsn: '84145100', gstRate: 18, requiredAttributes: ['brand', 'wattage', 'warranty'], keywords: ['fan', 'light', 'bulb', 'led', 'switch', 'wire', 'adapter', 'extension'] },
-            { code: 'nic2004:29301', domain: 'ONDC:RET15', name: 'Home & Kitchen Appliances', hsn: '85165000', gstRate: 18, requiredAttributes: ['brand', 'capacity', 'wattage', 'warranty'], keywords: ['refrigerator', 'fridge', 'washing machine', 'ac', 'microwave', 'oven', 'toaster', 'mixer', 'grinder', 'blender', 'iron', 'kettle', 'vacuum'] }
+            { code: 'nic2004:27101', domain: 'ONDC:RET15', name: 'Electrical Equipment', hsn: '84145100', gstRate: 18, requiredAttributes: ['brand', 'wattage', 'warranty'], keywords: ['fan', 'ceiling fan', 'light', 'bulb', 'led', 'switch', 'wire', 'extension board', 'surge protector'] },
+            { code: 'nic2004:29301', domain: 'ONDC:RET15', name: 'Home & Kitchen Appliances', hsn: '85165000', gstRate: 18, requiredAttributes: ['brand', 'capacity', 'wattage', 'warranty'], keywords: ['refrigerator', 'fridge', 'washing machine', 'ac', 'microwave', 'oven', 'toaster', 'mixer', 'grinder', 'blender', 'iron', 'kettle', 'vacuum', 'immersion', 'water heater', 'heater rod', 'heater', 'geyser', 'coil heater', 'air fryer', 'induction', 'hair dryer'] }
         ],
         keywords: ['electronics', 'appliances', 'gadgets', 'devices', 'electrical', 'wireless', 'bluetooth']
     },
@@ -99,8 +99,8 @@ export const ONDC_TAXONOMY: Record<string, TaxonomyCategory> = {
         requiredAttributes: ['brand', 'net_quantity', 'expiry_date'],
         subcategories: [
             { code: 'nic2004:21001', domain: 'ONDC:RET18', name: 'Medicines & Supplements', hsn: '30049099', gstRate: 12, requiredAttributes: ['manufacturer', 'expiry_date', 'dosage'], keywords: ['medicine', 'tablet', 'capsule', 'syrup', 'vitamin', 'supplement', 'protein', 'pharmacy', 'first aid'] },
-            { code: 'nic2004:20221', domain: 'ONDC:RET13', name: 'Cosmetics & Skincare', hsn: '33049990', gstRate: 18, requiredAttributes: ['brand', 'skin_type', 'net_volume'], keywords: ['cosmetics', 'makeup', 'beauty', 'skincare', 'cream', 'lotion', 'face wash', 'lipstick', 'perfume', 'sunscreen'] },
-            { code: 'nic2004:20222', domain: 'ONDC:RET13', name: 'Personal Hygiene & Hair Care', hsn: '33051090', gstRate: 18, requiredAttributes: ['brand', 'net_volume'], keywords: ['soap', 'shampoo', 'conditioner', 'hair oil', 'toothpaste', 'toothbrush', 'sanitizer', 'deodorant', 'hair drier'] }
+            { code: 'nic2004:20221', domain: 'ONDC:RET13', name: 'Cosmetics & Skincare', hsn: '33049990', gstRate: 18, requiredAttributes: ['brand', 'skin_type', 'net_volume'], keywords: ['cosmetics', 'makeup', 'makeup brush', 'cosmetic brush', 'foundation brush', 'beauty', 'skincare', 'cream', 'lotion', 'face wash', 'face powder', 'compact', 'lipstick', 'eyeliner', 'mascara', 'kajal', 'eyeshadow', 'concealer', 'serum', 'perfume', 'sunscreen', 'moisturizer', 'toner'] },
+            { code: 'nic2004:20222', domain: 'ONDC:RET13', name: 'Personal Hygiene & Hair Care', hsn: '33051090', gstRate: 18, requiredAttributes: ['brand', 'net_volume'], keywords: ['soap', 'shampoo', 'conditioner', 'hair oil', 'hair brush', 'comb', 'toothpaste', 'toothbrush', 'sanitizer', 'deodorant', 'hair drier', 'trimmer', 'razor'] }
         ],
         keywords: ['health', 'personal care', 'beauty', 'wellness', 'hygiene']
     },
@@ -109,14 +109,15 @@ export const ONDC_TAXONOMY: Record<string, TaxonomyCategory> = {
         code: 'nic2004:46411',
         domain: 'ONDC:RET16',
         name: 'Home & Garden',
-        description: 'Home furnishings, cookware, drinkware, decor, and garden supplies',
+        description: 'Home furnishings, cleaning utility, cookware, drinkware, decor, and garden supplies',
         hsn: '73239390',
         gstRate: 12,
         requiredAttributes: ['material', 'color', 'dimensions'],
         subcategories: [
+            { code: 'nic2004:46411', domain: 'ONDC:RET16', name: 'Cleaning & Bath Utility', hsn: '96039000', gstRate: 18, requiredAttributes: ['material', 'color'], keywords: ['broom', 'floor broom', 'broomstick', 'mop', 'dustpan', 'bucket', 'bath mug', 'plastic mug', 'bathroom mug', 'mug plastic', 'jug', 'dustbin', 'wiper', 'scrubber', 'sponge', 'duster', 'hanger', 'cleaning'] },
             { code: 'nic2004:36101', domain: 'ONDC:RET16', name: 'Furniture', hsn: '94036000', gstRate: 18, requiredAttributes: ['material', 'dimensions', 'color'], keywords: ['furniture', 'sofa', 'couch', 'table', 'dining table', 'chair', 'bed', 'wardrobe', 'shelf', 'desk', 'bench'] },
             { code: 'nic2004:36911', domain: 'ONDC:RET16', name: 'Home Decor & Textiles', hsn: '63041990', gstRate: 12, requiredAttributes: ['color', 'material'], keywords: ['decor', 'vase', 'clock', 'lamp', 'curtain', 'bedsheet', 'pillow', 'cushion', 'blanket', 'towel', 'carpet', 'mirror', 'frame'] },
-            { code: 'nic2004:36912', domain: 'ONDC:RET16', name: 'Kitchen, Drinkware & Cookware', hsn: '73239390', gstRate: 12, requiredAttributes: ['material', 'capacity', 'color'], keywords: ['kitchen', 'utensil', 'cookware', 'bottle', 'water bottle', 'flask', 'cup', 'mug', 'coffee mug', 'wine glass', 'bowl', 'plate', 'pan', 'spoon', 'fork', 'knife', 'container', 'jar', 'scissors'] },
+            { code: 'nic2004:36912', domain: 'ONDC:RET16', name: 'Kitchen, Drinkware & Cookware', hsn: '73239390', gstRate: 12, requiredAttributes: ['material', 'capacity', 'color'], keywords: ['kitchen', 'utensil', 'cookware', 'bottle', 'water bottle', 'flask', 'cup', 'coffee mug', 'mug', 'wine glass', 'bowl', 'plate', 'pan', 'spoon', 'fork', 'knife', 'container', 'jar', 'scissors'] },
             { code: 'nic2004:01120', domain: 'ONDC:RET16', name: 'Garden & Plants', hsn: '06029090', gstRate: 5, requiredAttributes: ['plant_type'], keywords: ['garden', 'plant', 'potted plant', 'flowerpot', 'seeds', 'gardening'] }
         ],
         keywords: ['home', 'garden', 'household', 'domestic', 'living']
@@ -138,7 +139,7 @@ export const ONDC_TAXONOMY: Record<string, TaxonomyCategory> = {
     },
 
     'Automotive': {
-        code: 'nic2004:29301',
+        code: 'nic2004:50300',
         domain: 'ONDC:RET14',
         name: 'Automotive',
         description: 'Motor vehicle accessories, helmets, and spare parts',
@@ -277,8 +278,10 @@ export function matchONDCTaxonomy(input: {
             for (const kw of allKws) {
                 const k = kw.toLowerCase();
                 const isSubKw = sub.keywords.includes(kw);
-                const weight = isSubKw ? 1.4 : 0.8;
-                const wordBoundary = new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+                const phraseBoost = k.includes(' ') ? 1.35 : 1.0;
+                const weight = (isSubKw ? 1.4 : 0.8) * phraseBoost;
+                const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const wordBoundary = new RegExp(`\\b${escaped}(?:es|s)?\\b`);
 
                 if (wordBoundary.test(nameText)) {
                     score += 8 * weight;
@@ -435,6 +438,16 @@ export function getFlattenedTaxonomyOptions() {
                 hsn: cat.hsn,
             });
         }
+    }
+    if (!options.some(o => o.value === 'nic2004:52110')) {
+        options.push({
+            value: 'nic2004:52110',
+            label: 'Retail › General Merchandise (nic2004:52110)',
+            category: 'Retail',
+            subcategory: 'General Merchandise',
+            domain: 'ONDC:RET10',
+            hsn: '999799',
+        });
     }
     return options;
 }

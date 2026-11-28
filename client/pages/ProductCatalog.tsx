@@ -170,6 +170,38 @@ export default function ProductCatalog() {
   const [analyzedItems, setAnalyzedItems] = useState<AnalyzedItem[]>([]);
   const [analyzeProgress, setAnalyzeProgress] = useState(0);
 
+  const suggestDefaultInrPrice = (item: Partial<AnalyzedItem>): string => {
+    const label = `${item.name || ''} ${item.category || ''} ${item.subcategory || ''}`.toLowerCase();
+    if (/headphone|earbud|speaker/.test(label)) return '1299';
+    if (/running shoe|sneaker/.test(label)) return '999';
+    if (/immersion|water heater|heater|kettle|iron|toaster|mixer/.test(label)) return '499';
+    if (/charger|adapter|power bank|cable/.test(label)) return '399';
+    if (/flip flop|slipper|sandal/.test(label)) return '299';
+    if (/makeup brush|cosmetic|lipstick|serum|cream/.test(label)) return '249';
+    if (/broom|mop|bucket/.test(label)) return '149';
+    if (/bath mug|mug|cup/.test(label)) return '79';
+    if (/electronics|appliance/.test(label)) return '899';
+    if (/fashion|apparel/.test(label)) return '499';
+    return '299';
+  };
+
+  const persistAnalyzedItemsCache = (items: AnalyzedItem[]) => {
+    try {
+      const storageKey = `ondc_analyzed_items_${userId || 'anonymous'}`;
+      if (items.length > 0) {
+        const lightweight = items.map((item) => {
+          const { imageBase64: _img, ...rest } = item as AnalyzedItem & { imageBase64?: string };
+          return rest;
+        });
+        localStorage.setItem(storageKey, JSON.stringify(lightweight));
+      } else {
+        localStorage.removeItem(storageKey);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
   const handleAnalyzeImages = async () => {
     if (productImages.length === 0) {
       toast.error('Please upload images first');
@@ -191,9 +223,14 @@ export default function ProductCatalog() {
       const result = await catalogService.analyzeImages(productImages, authHeaders);
       
       if (result.success && result.items && result.items.length > 0) {
-        setAnalyzedItems(result.items);
+        const preparedItems = result.items.map((item: AnalyzedItem) => ({
+          ...item,
+          price: item.price && String(item.price).trim() !== '' ? String(item.price) : suggestDefaultInrPrice(item),
+        }));
+        setAnalyzedItems(preparedItems);
         setHasAnalyzed(true);
-        toast.success(`Detected ${result.items.length} product${result.items.length === 1 ? '' : 's'} — review names, colors & prices below.`);
+        persistAnalyzedItemsCache(preparedItems);
+        toast.success(`Detected ${preparedItems.length} product${preparedItems.length === 1 ? '' : 's'} — review names, colors & prices below.`);
       } else {
         toast.error(result.error || 'Image analysis returned no items. Please try again.');
       }
@@ -409,6 +446,7 @@ export default function ProductCatalog() {
 
         // REPLACE products state (not append) - server already deleted old products
         setProducts(products);
+        persistAnalyzedItemsCache([]);
 
         // Update workflow progress
         const catalogData = {
@@ -1209,6 +1247,8 @@ export default function ProductCatalog() {
                                 const newItems = [...analyzedItems];
                                 newItems[index].color = e.target.value;
                                 setAnalyzedItems(newItems);
+                                persistAnalyzedItemsCache(newItems);
+                                setValidationErrors([]);
                               }} 
                               className="h-8 text-xs" 
                             />
@@ -1219,6 +1259,8 @@ export default function ProductCatalog() {
                                 const newItems = [...analyzedItems];
                                 newItems[index].brand = e.target.value;
                                 setAnalyzedItems(newItems);
+                                persistAnalyzedItemsCache(newItems);
+                                setValidationErrors([]);
                               }} 
                               className="h-8 text-xs" 
                             />
@@ -1230,6 +1272,8 @@ export default function ProductCatalog() {
                                 const newItems = [...analyzedItems];
                                 newItems[index].price = e.target.value;
                                 setAnalyzedItems(newItems);
+                                persistAnalyzedItemsCache(newItems);
+                                setValidationErrors([]);
                               }} 
                               className="h-8 text-xs" 
                             />
@@ -1240,6 +1284,8 @@ export default function ProductCatalog() {
                                 const newItems = [...analyzedItems];
                                 newItems[index].other = e.target.value;
                                 setAnalyzedItems(newItems);
+                                persistAnalyzedItemsCache(newItems);
+                                setValidationErrors([]);
                               }} 
                               className="h-8 text-xs" 
                             />
@@ -1340,7 +1386,7 @@ export default function ProductCatalog() {
           <div className="flex flex-col sm:flex-row gap-3">
             <Button
               onClick={generateCatalog}
-              disabled={catalogGeneration.status === 'generating' || validationErrors.length > 0 || (!hasAnalyzed && productImages.length > 0)}
+              disabled={catalogGeneration.status === 'generating' || (!hasAnalyzed && productImages.length > 0)}
               className="bg-purple-600 hover:bg-purple-700 text-white shadow-lg transition-all flex-1 sm:flex-initial"
               size="lg"
             >
@@ -1792,10 +1838,13 @@ export default function ProductCatalog() {
         )}
 
         {/* Next Step Button */}
-        {products.length >= 1 && (
+        {(products.length >= 1 || analyzedItems.length >= 1) && (
           <div className="fixed bottom-6 right-6 z-50">
             <Button
               onClick={() => {
+                if (analyzedItems.length > 0 && products.length === 0) {
+                  persistAnalyzedItemsCache(analyzedItems);
+                }
                 addNotification({
                   title: 'Proceeding to Taxonomy Mapping',
                   message: 'Starting ONDC taxonomy mapping for your product catalog.',
