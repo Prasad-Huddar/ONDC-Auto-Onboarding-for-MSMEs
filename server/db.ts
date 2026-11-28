@@ -1,10 +1,87 @@
+import dns from "dns";
 import pg from "pg";
 const { Pool } = pg;
 
 let pool: pg.Pool | null = null;
 
+function createPoolWithConfig(config: pg.PoolConfig): pg.Pool {
+  const created = new Pool({
+    ...config,
+    max: 20,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 8000,
+    keepAlive: true,
+    application_name: 'ondc_server',
+  });
+  // A terminated idle connection is removed from the pool and a fresh one is
+  // created on the next request - log it but never crash the process.
+  created.on('error', (err) => {
+    console.warn('⚠️  PostgreSQL pool connection error (auto-recovering):', err.message);
+  });
+  return created;
+}
+
+async function trySupabaseIpv4Pooler(connectionString: string, requiresSsl: boolean): Promise<pg.Pool | null> {
+  let parsed: URL;
+  try {
+    parsed = new URL(connectionString);
+  } catch {
+    return null;
+  }
+
+  const hostMatch = parsed.hostname.match(/^db\.([a-z0-9]+)\.supabase\.co$/i);
+  if (!hostMatch) return null;
+
+  const projectRef = hostMatch[1];
+  const rawUser = decodeURIComponent(parsed.username || "postgres");
+  const poolerUser = rawUser.includes(".") ? rawUser : `${rawUser}.${projectRef}`;
+  const password = decodeURIComponent(parsed.password || "");
+  const database = parsed.pathname.replace(/^\//, "") || "postgres";
+
+  const candidateRegions = Array.from(
+    new Set([
+      process.env.SUPABASE_REGION,
+      "ap-southeast-1",
+      "ap-south-1",
+      "us-east-1",
+      "eu-central-1",
+      "us-west-1",
+    ].filter(Boolean) as string[])
+  );
+
+  for (const region of candidateRegions) {
+    const poolerHost = `aws-0-${region}.pooler.supabase.com`;
+    const candidatePool = createPoolWithConfig({
+      host: poolerHost,
+      port: 5432,
+      user: poolerUser,
+      password,
+      database,
+      ssl: requiresSsl ? { rejectUnauthorized: false } : { rejectUnauthorized: false },
+    });
+
+    try {
+      const client = await candidatePool.connect();
+      client.release();
+      console.log(`✅ Connected to PostgreSQL via Supabase IPv4 Session Pooler (${poolerHost})`);
+      return candidatePool;
+    } catch (poolerErr: any) {
+      await candidatePool.end().catch(() => {});
+      console.warn(`⚠️  Supabase pooler attempt failed (${poolerHost}):`, poolerErr?.message || poolerErr);
+    }
+  }
+
+  return null;
+}
+
 export async function connectToDatabase() {
   if (pool) return pool;
+
+  try {
+    dns.setDefaultResultOrder?.("ipv4first");
+  } catch {
+    // Ignore on older Node runtimes
+  }
 
   const connectionString = process.env.DATABASE_URL ||
     `postgresql://${process.env.DB_USER || "postgres"}:${process.env.DB_PASSWORD || "postgres"}@${process.env.DB_HOST || "localhost"}:${process.env.DB_PORT || "5432"}/${process.env.DB_NAME || "ondc"}`;
@@ -17,35 +94,36 @@ export async function connectToDatabase() {
     process.env.NODE_ENV === "production"
   );
 
-  pool = new Pool({
+  pool = createPoolWithConfig({
     connectionString,
     ssl: requiresSsl ? { rejectUnauthorized: false } : false,
-    max: 20,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 15000,
-    keepAlive: true,
-    application_name: 'ondc_server',
   });
 
-  // A terminated idle connection is removed from the pool and a fresh one is
-  // created on the next request - log it but never crash the process.
-  pool.on('error', (err) => {
-    console.warn('⚠️  PostgreSQL pool connection error (auto-recovering):', err.message);
-  });
-
-  // Test connection
+  // Test primary connection, falling back to Supabase IPv4 Session Pooler on IPv6-only networks (e.g. Render)
   try {
     const client = await pool.connect();
     console.log("✅ Connected to PostgreSQL database");
     client.release();
 
-    // Initialize database schema
     await initializeSchema();
-  } catch (error) {
+  } catch (error: any) {
+    console.warn("⚠️  Primary PostgreSQL connection failed:", error.message);
+    await pool.end().catch(() => {});
+    pool = null;
+
+    const poolerPool = await trySupabaseIpv4Pooler(connectionString, requiresSsl);
+    if (poolerPool) {
+      pool = poolerPool;
+      try {
+        await initializeSchema();
+      } catch (schemaErr: any) {
+        console.warn("⚠️  Schema initialization warning:", schemaErr?.message);
+      }
+      return pool;
+    }
+
     console.warn("⚠️  Database connection failed, running in offline mode:", error.message);
     console.warn("💡 To enable full functionality, please start PostgreSQL and ensure database credentials are correct");
-    // Don't throw error - allow app to run in offline mode
-    pool = null; // Reset pool so we don't try to use it
   }
 
   return pool;
