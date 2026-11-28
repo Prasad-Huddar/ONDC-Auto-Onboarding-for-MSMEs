@@ -279,7 +279,10 @@ async function getTf() {
             const tf: any = await import('@tensorflow/tfjs');
             await tf.ready();
             return tf;
-        })().catch(() => null);
+        })().catch(() => {
+            tfReadyPromise = null;
+            return null;
+        });
     }
     return tfReadyPromise;
 }
@@ -291,7 +294,10 @@ async function getCocoSsd() {
             if (!tf) return null;
             const cocoSsd: any = await import('@tensorflow-models/coco-ssd');
             return await cocoSsd.load({ base: 'lite_mobilenet_v2' });
-        })().catch(() => null);
+        })().catch(() => {
+            cocoSsdPromise = null;
+            return null;
+        });
     }
     return cocoSsdPromise;
 }
@@ -302,8 +308,21 @@ async function getMobilenet() {
             const tf = await getTf();
             if (!tf) return null;
             const mobilenet: any = await import('@tensorflow-models/mobilenet');
-            return await mobilenet.load({ version: 2, alpha: 1.0 });
-        })().catch(() => null);
+            try {
+                // Direct Google Cloud Storage CDN avoids flaky tfhub.dev redirects
+                return await mobilenet.load({
+                    version: 2,
+                    alpha: 1.0,
+                    modelUrl: 'https://storage.googleapis.com/tfjs-models/savedmodel/mobilenet_v2_1.0_224/model.json',
+                    inputRange: [0, 1],
+                });
+            } catch {
+                return await mobilenet.load({ version: 2, alpha: 1.0 });
+            }
+        })().catch(() => {
+            mobilenetPromise = null;
+            return null;
+        });
     }
     return mobilenetPromise;
 }
@@ -889,7 +908,7 @@ export async function analyzeProductImage(
     const nonPersonBoxes = detections.filter(d => normalizeLabel(d.class) !== 'person');
     const bestBox = nonPersonBoxes[0] || detections[0];
     const bestCls = classificationTop5[0];
-    const bestRetailCls = classificationTop5.find(c => c.confidence >= 0.12 && mapDetection(c.class));
+    const bestRetailCls = classificationTop5.find(c => c.confidence >= 0.10 && mapDetection(c.class));
 
     let chosenLabel = '';
     let chosenConf = 0;
