@@ -172,10 +172,15 @@ export default function ProductCatalog() {
 
   const suggestDefaultInrPrice = (item: Partial<AnalyzedItem>): string => {
     const label = `${item.name || ''} ${item.category || ''} ${item.subcategory || ''}`.toLowerCase();
-    if (/headphone|earbud|speaker/.test(label)) return '1299';
-    if (/running shoe|sneaker/.test(label)) return '999';
+    if (/refrigerator|fridge|washing machine|television|tv|air conditioner/.test(label)) return '14999';
+    if (/bicycle|cycle|sofa|wardrobe|bed frame/.test(label)) return '5999';
+    if (/desk|dining table|microwave|water purifier/.test(label)) return '4999';
+    if (/chair|bookshelf|monitor|printer/.test(label)) return '2999';
+    if (/headphone|earbud|speaker|guitar/.test(label)) return '1299';
+    if (/running shoe|sneaker|casual shirt|kurta|saree|jeans/.test(label)) return '799';
+    if (/bedsheet|pillow|curtain|carpet/.test(label)) return '699';
     if (/immersion|water heater|heater|kettle|iron|toaster|mixer/.test(label)) return '499';
-    if (/charger|adapter|power bank|cable/.test(label)) return '399';
+    if (/charger|adapter|power bank|cable|belt|wallet/.test(label)) return '399';
     if (/flip flop|slipper|sandal/.test(label)) return '299';
     if (/makeup brush|cosmetic|lipstick|serum|cream/.test(label)) return '249';
     if (/broom|mop|bucket/.test(label)) return '149';

@@ -1,51 +1,111 @@
 export const catalogService = {
   async analyzeImages(images, authHeaders = {}) {
     try {
-      const formData = new FormData();
-      images.forEach((image) => {
-        formData.append('images', image);
-      });
-
-      const response = await fetch('/api/products/analyze-batch', {
-        method: 'POST',
-        headers: {
-          'X-User-Id': authHeaders['X-User-Id'] || 'anonymous'
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        throw new Error('Image analysis failed');
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
+      const CHUNK_SIZE = 2; // Keep every HTTP request short (~6-15s) to prevent Vercel/Render 60s proxy cutoff on 10-50 image batches
+      const total = images.length;
       const items = [];
-      let buffer = '';
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        
-        buffer += decoder.decode(value, { stream: true });
-        let newlineIndex;
-        
-        while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
-          const line = buffer.slice(0, newlineIndex);
-          buffer = buffer.slice(newlineIndex + 1);
-          
-          if (line.trim()) {
-            try {
-              const data = JSON.parse(line);
-              if (data.item) items.push(data.item);
-              if (data.progress && authHeaders.onProgress) {
-                authHeaders.onProgress(data.progress);
+      const runChunk = async (chunk, startIndex) => {
+        const formData = new FormData();
+        chunk.forEach((image) => {
+          formData.append('images', image);
+        });
+
+        const response = await fetch('/api/products/analyze-batch', {
+          method: 'POST',
+          headers: {
+            'X-User-Id': authHeaders['X-User-Id'] || 'anonymous'
+          },
+          body: formData,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Image analysis failed (${response.status})`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        const chunkItems = [];
+        let buffer = '';
+
+        const handleLine = (rawLine) => {
+          if (!rawLine || !rawLine.trim()) return;
+          try {
+            const data = JSON.parse(rawLine);
+            if (data.item) {
+              const globalId = startIndex + chunkItems.length + 1;
+              chunkItems.push({ ...data.item, id: globalId });
+              if (authHeaders.onProgress) {
+                const overallProgress = Math.round(((startIndex + chunkItems.length) / total) * 100);
+                authHeaders.onProgress(Math.min(100, overallProgress));
               }
-            } catch (e) {
-              console.warn('Failed to parse stream line', e);
+            }
+          } catch (e) {
+            console.warn('Failed to parse stream line', e);
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          let newlineIndex;
+          while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+            const line = buffer.slice(0, newlineIndex);
+            buffer = buffer.slice(newlineIndex + 1);
+            handleLine(line);
+          }
+        }
+        // Flush trailing NDJSON line if stream closed without final newline
+        buffer += decoder.decode();
+        handleLine(buffer);
+
+        return chunkItems;
+      };
+
+      for (let start = 0; start < total; start += CHUNK_SIZE) {
+        const chunk = images.slice(start, start + CHUNK_SIZE);
+        let chunkItems = [];
+        try {
+          chunkItems = await runChunk(chunk, start);
+        } catch (err) {
+          console.warn(`Batch chunk ${start}-${start + chunk.length} failed, retrying individually:`, err);
+        }
+
+        // If any items in the chunk were dropped, retry missing images 1-by-1 so none are lost
+        if (chunkItems.length < chunk.length) {
+          for (let offset = chunkItems.length; offset < chunk.length; offset++) {
+            try {
+              const singleItems = await runChunk([chunk[offset]], start + offset);
+              chunkItems.push(...singleItems);
+            } catch (singleErr) {
+              console.warn(`Single retry failed for image ${start + offset + 1}:`, singleErr);
+              const file = chunk[offset];
+              const cleanName = (file?.name || `Product ${start + offset + 1}`)
+                .replace(/\.[^/.]+$/, '')
+                .replace(/[_-]+/g, ' ')
+                .trim();
+              chunkItems.push({
+                id: start + offset + 1,
+                name: cleanName || `Retail Product ${start + offset + 1}`,
+                price: '',
+                color: '',
+                brand: '',
+                other: '',
+                category: 'General',
+                subcategory: 'General',
+                taxonomyCode: 'nic2004:52110',
+                ondcDomain: 'ONDC:RET10',
+                confidence: 0.5,
+                detections: [],
+                detectedObjects: [],
+              });
             }
           }
         }
+
+        items.push(...chunkItems);
       }
 
       return {

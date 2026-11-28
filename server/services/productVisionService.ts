@@ -455,15 +455,19 @@ async function runSiglipRetailVision(imageBuffer: Buffer): Promise<{
     const rt = await getSiglipRuntime();
     if (!rt) return null;
     try {
-        const { data, info } = await sharp(imageBuffer)
+        const origMeta = await sharp(imageBuffer).rotate().metadata();
+        const imgW = origMeta.width || 224;
+        const imgH = origMeta.height || 224;
+
+        // Letterbox to square white canvas so wide/tall items (bicycles, desks, refrigerators, brooms) never get cropped or distorted
+        const { data } = await sharp(imageBuffer)
             .rotate()
+            .resize(224, 224, { fit: 'contain', background: { r: 255, g: 255, b: 255 } })
             .removeAlpha()
             .raw()
             .toBuffer({ resolveWithObject: true });
 
-        const imgW = info.width;
-        const imgH = info.height;
-        const rawImg = new rt.RawImage(new Uint8ClampedArray(data), imgW, imgH, 3);
+        const rawImg = new rt.RawImage(new Uint8ClampedArray(data), 224, 224, 3);
         const inputs = await rt.processor(rawImg);
         const { pooler_output } = await rt.visionModel(inputs);
         const vec = pooler_output.data as Float32Array;
@@ -482,10 +486,10 @@ async function runSiglipRetailVision(imageBuffer: Buffer): Promise<{
         const top = scored[0];
         if (!top) return null;
 
-        // Softmax confidence over top candidates (temperature 45 gives calibrated 65%-96% scores)
+        // Softmax confidence over top candidates (temperature 50 over prompt-ensembled SigLIP logits)
         const topK = scored.slice(0, 8);
         const maxDot = topK[0].dot;
-        const exps = topK.map(s => Math.exp((s.dot - maxDot) * 45));
+        const exps = topK.map(s => Math.exp((s.dot - maxDot) * 50));
         const sumExp = exps.reduce((a, b) => a + b, 0) || 1;
         const rawProb = exps[0] / sumExp;
         const calibratedConf = Math.round(Math.min(0.96, Math.max(0.62, 0.52 + rawProb * 0.44)) * 10000) / 10000;
@@ -806,11 +810,10 @@ CRITICAL RULES:
             // Cascade: gemini-3.5-flash-lite is confirmed fastest & most reliable for image vision
             // gemini-3.5-flash / gemini-3.1-flash-lite as backup (may hit 503 under load)
             const modelCandidates = [
-                { name: 'gemini-3.5-flash-lite', timeout: 25000 },
-                { name: 'gemini-3.5-flash', timeout: 30000 },
-                { name: 'gemini-3.1-flash-lite', timeout: 30000 },
-                { name: 'gemini-3.6-flash', timeout: 25000 },
-                { name: 'gemini-3.7-flash', timeout: 25000 },
+                { name: 'gemini-2.5-flash-lite', timeout: 15000 },
+                { name: 'gemini-2.5-flash', timeout: 20000 },
+                { name: 'gemini-flash-latest', timeout: 20000 },
+                { name: 'gemini-3.1-flash-lite', timeout: 20000 },
             ];
 
             const requestBody = {
