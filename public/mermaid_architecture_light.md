@@ -34,10 +34,10 @@ graph TD
     
     B -->|Session Created| C[Upload Business Documents<br><small>GST, PAN, FSSAI, Shop License</small>]
     
-    C -->|PaddleOCR + PDF-Parse| DB[(PostgreSQL Database)]
+    C -->|PaddleOCR + pdf-parse + Gemini| DB[(PostgreSQL Database)]
     
-    C -->|2. Create Product Catalog| D[Upload 10 Product Images + Descriptions]
-    D -->|YOLOv8 + CLIP + GPT-4-Vision| E[AI Catalog Generator]
+    C -->|2. Create Product Catalog| D[Upload Product Images + Descriptions]
+    D -->|YOLOv11 + SigLIP ONNX + TF.js + Cloud Vision| E[AI Catalog Generator]
     
     E -->|3. Taxonomy Mapping Engine| F[Maps products to ONDC Categories<br><small>BART-Large-MNLI + Sentence-Transformers</small>]
     F -->|Stores mapped catalog| DB

@@ -33,6 +33,8 @@ export default defineConfig({
         "express",
         "cors",
         "sharp",
+        "@huggingface/transformers",
+        "onnxruntime-node",
         "@tensorflow/tfjs-node",
         "@tensorflow/tfjs",
         "@tensorflow-models/mobilenet",

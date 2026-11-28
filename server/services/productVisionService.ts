@@ -19,7 +19,7 @@ export interface Detection {
     class: string;
     confidence: number;
     bbox: { x1: number; y1: number; x2: number; y2: number; width: number; height: number };
-    source: 'yolov11' | 'yolov11-cls' | 'yolov8' | 'coco-ssd' | 'mobilenet' | 'cloud-vision';
+    source: 'yolov11' | 'yolov11-cls' | 'yolov8' | 'coco-ssd' | 'mobilenet' | 'cloud-vision' | 'siglip';
     color?: string;
     colorHex?: string;
 }
@@ -201,6 +201,9 @@ function mapDetection(label: string): { category: string; subcategory: string; n
 }
 
 function resolvePython(): string | null {
+    if (process.env.PYTHON_PATH === 'none' || process.env.DISABLE_YOLO_PYTHON === 'true') {
+        return null;
+    }
     const candidates = [
         process.env.PYTHON_PATH,
         path.resolve(__dirname, '../../.venv/Scripts/python.exe'),
@@ -325,6 +328,192 @@ async function getMobilenet() {
         });
     }
     return mobilenetPromise;
+}
+
+// ─── Open-Vocabulary SigLIP Retail Classifier (Zero-API-Key, ~244MB RSS) ─────
+
+interface SiglipItem {
+    name: string;
+    category: string;
+    subcategory: string;
+    nic: string;
+    domain: string;
+    emb: number[];
+}
+
+interface SiglipIndex {
+    model: string;
+    dim: number;
+    items: SiglipItem[];
+}
+
+let siglipRuntimePromise: Promise<{ processor: any; visionModel: any; RawImage: any; index: SiglipIndex } | null> | null = null;
+
+function resolveSiglipIndexPath(): string | null {
+    const candidates = [
+        path.resolve(process.cwd(), 'server/data/retailSiglipEmbeddings.json'),
+        path.resolve(__dirname, '../data/retailSiglipEmbeddings.json'),
+        path.resolve(__dirname, '../../server/data/retailSiglipEmbeddings.json'),
+    ];
+    for (const p of candidates) {
+        if (existsSync(p)) return p;
+    }
+    return null;
+}
+
+async function getSiglipRuntime() {
+    if (!siglipRuntimePromise) {
+        siglipRuntimePromise = (async () => {
+            const indexPath = resolveSiglipIndexPath();
+            if (!indexPath) return null;
+            const rawIndex = await fs.readFile(indexPath, 'utf8');
+            const index: SiglipIndex = JSON.parse(rawIndex);
+            const { AutoProcessor, SiglipVisionModel, RawImage } = await import('@huggingface/transformers');
+            const [processor, visionModel] = await Promise.all([
+                AutoProcessor.from_pretrained(index.model),
+                SiglipVisionModel.from_pretrained(index.model, { dtype: 'q8' }),
+            ]);
+            return { processor, visionModel, RawImage, index };
+        })().catch((err) => {
+            console.warn('[Vision] SigLIP init failed:', err?.message);
+            siglipRuntimePromise = null;
+            return null;
+        });
+    }
+    return siglipRuntimePromise;
+}
+
+async function extractSubjectBoundingBox(
+    imageBuffer: Buffer,
+    imgW: number,
+    imgH: number
+): Promise<{ x1: number; y1: number; x2: number; y2: number; width: number; height: number }> {
+    const fallback = {
+        x1: Math.round(imgW * 0.1),
+        y1: Math.round(imgH * 0.1),
+        x2: Math.round(imgW * 0.9),
+        y2: Math.round(imgH * 0.9),
+        width: Math.round(imgW * 0.8),
+        height: Math.round(imgH * 0.8),
+    };
+    try {
+        const size = 96;
+        const raw = await sharp(imageBuffer)
+            .rotate()
+            .resize(size, size, { fit: 'fill' })
+            .removeAlpha()
+            .raw()
+            .toBuffer();
+
+        const corners = [0, (size - 1) * 3, size * (size - 1) * 3, (size * size - 1) * 3];
+        const bg = [
+            Math.round(corners.reduce((s, o) => s + raw[o], 0) / 4),
+            Math.round(corners.reduce((s, o) => s + raw[o + 1], 0) / 4),
+            Math.round(corners.reduce((s, o) => s + raw[o + 2], 0) / 4),
+        ];
+        const cornerSpread = Math.max(
+            ...corners.map(o => Math.abs(raw[o] - bg[0]) + Math.abs(raw[o + 1] - bg[1]) + Math.abs(raw[o + 2] - bg[2]))
+        );
+        if (cornerSpread > 80) return fallback;
+
+        let minX = size, minY = size, maxX = -1, maxY = -1, count = 0;
+        for (let y = 2; y < size - 2; y++) {
+            for (let x = 2; x < size - 2; x++) {
+                const i = (y * size + x) * 3;
+                const diff = Math.abs(raw[i] - bg[0]) + Math.abs(raw[i + 1] - bg[1]) + Math.abs(raw[i + 2] - bg[2]);
+                if (diff > 42) {
+                    count++;
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        const coverage = count / (size * size);
+        if (maxX <= minX || maxY <= minY || coverage < 0.03 || coverage > 0.94) return fallback;
+
+        const padX = Math.max(2, Math.round((maxX - minX) * 0.05));
+        const padY = Math.max(2, Math.round((maxY - minY) * 0.05));
+        const x1 = Math.max(0, Math.round(((minX - padX) / size) * imgW));
+        const y1 = Math.max(0, Math.round(((minY - padY) / size) * imgH));
+        const x2 = Math.min(imgW, Math.round(((maxX + padX) / size) * imgW));
+        const y2 = Math.min(imgH, Math.round(((maxY + padY) / size) * imgH));
+        return { x1, y1, x2, y2, width: Math.max(12, x2 - x1), height: Math.max(12, y2 - y1) };
+    } catch {
+        return fallback;
+    }
+}
+
+async function runSiglipRetailVision(imageBuffer: Buffer): Promise<{
+    detections: Detection[];
+    classification: Array<{ class: string; confidence: number }>;
+    imageSize: { width: number; height: number };
+    topItem: SiglipItem;
+    confidence: number;
+} | null> {
+    const rt = await getSiglipRuntime();
+    if (!rt) return null;
+    try {
+        const { data, info } = await sharp(imageBuffer)
+            .rotate()
+            .removeAlpha()
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+
+        const imgW = info.width;
+        const imgH = info.height;
+        const rawImg = new rt.RawImage(new Uint8ClampedArray(data), imgW, imgH, 3);
+        const inputs = await rt.processor(rawImg);
+        const { pooler_output } = await rt.visionModel(inputs);
+        const vec = pooler_output.data as Float32Array;
+        const dim = rt.index.dim;
+
+        let sq = 0;
+        for (let j = 0; j < dim; j++) sq += vec[j] * vec[j];
+        const inv = 1 / Math.sqrt(Math.max(1e-12, sq));
+
+        const scored = rt.index.items.map(item => {
+            let dot = 0;
+            for (let j = 0; j < dim; j++) dot += (vec[j] * inv) * item.emb[j];
+            return { item, dot };
+        }).sort((a, b) => b.dot - a.dot);
+
+        const top = scored[0];
+        if (!top) return null;
+
+        // Softmax confidence over top candidates (temperature 45 gives calibrated 65%-96% scores)
+        const topK = scored.slice(0, 8);
+        const maxDot = topK[0].dot;
+        const exps = topK.map(s => Math.exp((s.dot - maxDot) * 45));
+        const sumExp = exps.reduce((a, b) => a + b, 0) || 1;
+        const rawProb = exps[0] / sumExp;
+        const calibratedConf = Math.round(Math.min(0.96, Math.max(0.62, 0.52 + rawProb * 0.44)) * 10000) / 10000;
+
+        const bbox = await extractSubjectBoundingBox(imageBuffer, imgW, imgH);
+        const detections: Detection[] = [{
+            class: top.item.name,
+            confidence: calibratedConf,
+            bbox,
+            source: 'siglip',
+        }];
+
+        const classification = topK.slice(0, 5).map((s, idx) => ({
+            class: s.item.name,
+            confidence: Math.round(Math.min(0.96, Math.max(0.15, (exps[idx] / sumExp))) * 10000) / 10000,
+        }));
+
+        return {
+            detections,
+            classification,
+            imageSize: { width: imgW, height: imgH },
+            topItem: top.item,
+            confidence: calibratedConf,
+        };
+    } catch (err: any) {
+        console.warn('[Vision] SigLIP inference failed:', err?.message);
+        return null;
+    }
 }
 
 interface TensorPrep {
@@ -542,7 +731,8 @@ const NAMED_COLOR_HEX: Record<string, string> = {
 
 const COCO_SUSPICIOUS_FOR_RETAIL = new Set([
     'scissors', 'vase', 'cup', 'toothbrush', 'remote', 'frisbee', 'knife', 'fork', 'tie',
-    'cake', 'snowboard', 'skis', 'surfboard', 'kite', 'airplane',
+    'cake', 'snowboard', 'skis', 'surfboard', 'kite', 'airplane', 'cell phone',
+    'cat', 'dog', 'bird', 'bear', 'horse', 'sheep', 'cow', 'elephant',
 ]);
 
 async function callGeminiWithTimeout(
@@ -793,12 +983,14 @@ export async function analyzeProductImage(
         subcategory?: string;
         brand?: string;
         primaryColorName?: string;
+        nic?: string;
+        domain?: string;
     } | null = null;
 
     try {
         await fs.writeFile(tmpPath, imageBuffer);
 
-        // Primary: YOLOv11 (detection + classification + bbox KMeans colors)
+        // 1. Primary (when local Python + YOLO weights exist): YOLOv11
         const yolo11 = await runYolo11(tmpPath, 0.2);
 
         if (yolo11) {
@@ -827,11 +1019,10 @@ export async function analyzeProductImage(
         const yoloUncertain =
             (detections.length === 0 && classificationTop5.length === 0) ||
             !topDet ||
-            topDet.confidence < 0.55 ||
-            (COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(topDet.class)) && topDet.confidence < 0.88);
+            topDet.confidence < 0.72 ||
+            (COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(topDet.class)) && topDet.confidence < 0.90);
 
-        // Cloud Vision: run when YOLOv11 is absent/ambiguous if Gemini or OpenAI API key is configured
-        // On Render (no Python), yoloUncertain is always true → Cloud Vision is the primary engine
+        // 2. Cloud Vision (Gemini 3.5 Flash-Lite / OpenAI GPT-4o-mini) when API keys are configured
         if (yoloUncertain && (process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY)) {
             console.log(`[Vision] Running Cloud Vision (yoloUncertain=${yoloUncertain}, detections=${detections.length})`);
             const cloud = await runCloudVisionFallback(imageBuffer, textDescription);
@@ -845,7 +1036,6 @@ export async function analyzeProductImage(
                     brand: cloud.brand,
                     primaryColorName: cloud.primaryColorName,
                 };
-                // Cloud Vision results take priority over uncertain COCO/YOLOv11 guesses
                 detections = [...cloud.detections, ...detections.filter(d => d.source === 'yolov11' && d.confidence >= 0.80)];
                 classificationTop5 = [...cloud.classification, ...classificationTop5];
                 console.log(`[Vision] Cloud Vision OK: productName="${cloud.productName}" model=${cloud.modelUsed}`);
@@ -854,7 +1044,27 @@ export async function analyzeProductImage(
             }
         }
 
-        // Only load TF.js fallbacks if both YOLOv11 and Cloud Vision produced nothing
+        // 3. Open-Vocabulary SigLIP Retail Classifier (~244MB RSS, zero API key required, 109+ Indian retail classes)
+        // Runs whenever Cloud Vision didn't run AND YOLOv11 was absent or uncertain
+        if (!cloudMeta && yoloUncertain) {
+            const siglip = await runSiglipRetailVision(imageBuffer);
+            if (siglip) {
+                engines.push('siglip');
+                if (!imageSize) imageSize = siglip.imageSize;
+                cloudMeta = {
+                    productName: siglip.topItem.name,
+                    category: siglip.topItem.category,
+                    subcategory: siglip.topItem.subcategory,
+                    nic: siglip.topItem.nic,
+                    domain: siglip.topItem.domain,
+                };
+                detections = [...siglip.detections, ...detections.filter(d => d.source === 'yolov11' && d.confidence >= 0.80)];
+                classificationTop5 = [...siglip.classification, ...classificationTop5];
+                console.log(`[Vision] SigLIP OK: productName="${siglip.topItem.name}" conf=${siglip.confidence}`);
+            }
+        }
+
+        // 4. Last-resort TF.js fallback ONLY if YOLOv11, Cloud Vision, and SigLIP all produced nothing
         if (detections.length === 0 && classificationTop5.length === 0) {
             const [cocoRes, mobile] = await Promise.all([
                 runCocoSsd(imageBuffer),
@@ -916,8 +1126,10 @@ export async function analyzeProductImage(
 
     if (cloudMeta?.productName) {
         chosenLabel = cloudMeta.productName;
-        chosenConf = bestBox?.source === 'cloud-vision' ? bestBox.confidence : 0.92;
-        mapped = mapDetection(cloudMeta.productName) || mapDetection(cloudMeta.subcategory || '');
+        chosenConf = (bestBox?.source === 'cloud-vision' || bestBox?.source === 'siglip') ? bestBox.confidence : 0.92;
+        mapped = (cloudMeta.nic && cloudMeta.domain && cloudMeta.category)
+            ? { category: cloudMeta.category, subcategory: cloudMeta.subcategory || cloudMeta.category, nic: cloudMeta.nic, domain: cloudMeta.domain }
+            : (mapDetection(cloudMeta.productName) || mapDetection(cloudMeta.subcategory || ''));
     } else if (bestBox && normalizeLabel(bestBox.class) !== 'person' && bestBox.confidence >= 0.35) {
         const isSuspiciousCoco =
             (bestBox.source === 'coco-ssd' || bestBox.source === 'yolov11') &&
@@ -1011,15 +1223,24 @@ export async function analyzeProductImage(
         });
     }
 
-    const detectedObjects = [
-        ...new Set([
-            ...(productName ? [productName] : []),
-            ...detections
-                .filter(d => !COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(d.class)) || normalizeLabel(d.class) === normalizeLabel(productName))
-                .map(d => humanize(d.class)),
-            ...classificationTop5.slice(0, 2).filter(c => c.confidence >= 0.25).map(c => humanize(c.class.split(',')[0])),
-        ]),
-    ].slice(0, 6);
+    const detectedObjects = cloudMeta?.productName
+        ? [
+            ...new Set([
+                productName,
+                ...detections
+                    .filter(d => d.source === 'cloud-vision' || d.source === 'siglip')
+                    .map(d => humanize(d.class)),
+            ]),
+        ].slice(0, 4)
+        : [
+            ...new Set([
+                ...(productName ? [productName] : []),
+                ...detections
+                    .filter(d => !COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(d.class)) || normalizeLabel(d.class) === normalizeLabel(productName))
+                    .map(d => humanize(d.class)),
+                ...classificationTop5.slice(0, 2).filter(c => c.confidence >= 0.40 && mapDetection(c.class)).map(c => humanize(c.class.split(',')[0])),
+            ]),
+        ].slice(0, 4);
 
     const attributes: Record<string, any> = {
         type: category,

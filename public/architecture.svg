@@ -51,7 +51,7 @@
   <!-- Title Header -->
   <rect x="40" y="24" width="1200" height="72" rx="14" fill="#1e1b4b" stroke="#6366f1" stroke-width="1.5"/>
   <text x="64" y="56" fill="#f8fafc" font-size="24" font-weight="700">ONDC Auto-OnBoarder for MSMEs — System Architecture</text>
-  <text x="64" y="80" fill="#cbd5e1" font-size="13">Vercel Frontend (React 18)  •  Render Backend (Express 5 &amp; Beckn v1.2.0 BPP)  •  PaddleOCR PP-OCRv5 &amp; YOLOv11  •  Supabase PostgreSQL</text>
+  <text x="64" y="80" fill="#cbd5e1" font-size="13">Vercel Frontend (React 18)  •  Render Backend (Express 5 &amp; Beckn v1.2.0 BPP)  •  YOLOv11 + SigLIP ONNX + TF.js + PaddleOCR  •  Supabase PostgreSQL</text>
   <rect x="1030" y="40" width="190" height="36" rx="18" fill="url(#feGrad)"/>
   <text x="1125" y="63" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">ONDC v1.2.0 COMPLIANT</text>
 
@@ -146,20 +146,20 @@
   <!-- LAYER 3: AI & ML SERVICES -->
   <rect x="40" y="550" width="1200" height="162" rx="16" fill="#2d161b" fill-opacity="0.92" stroke="#f59e0b" stroke-width="2"/>
   <rect x="56" y="562" width="470" height="26" rx="13" fill="url(#aiGrad)"/>
-  <text x="291" y="579" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">3. AI / COMPUTER VISION / ONDC ENGINE (LOCAL PYTHON + CLOUD FALLBACK)</text>
+  <text x="291" y="579" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">3. AI / VISION / ONDC ENGINE (LOCAL PYTHON + SIGLIP ONNX + TF.JS + CLOUD)</text>
 
   <g>
     <rect x="56" y="600" width="282" height="94" rx="10" fill="#3f1d14" stroke="#fbbf24" stroke-width="1.5"/>
     <text x="197" y="625" text-anchor="middle" fill="#fef3c7" font-size="13" font-weight="700">Document OCR &amp; KYC Parser</text>
-    <text x="197" y="645" text-anchor="middle" fill="#fde68a" font-size="11">python/paddle_ocr.py (PP-OCRv5 + pypdfium2)</text>
-    <text x="197" y="663" text-anchor="middle" fill="#fca5a5" font-size="10">Cloud Fallback: Gemini 2.0 Flash / OpenAI Vision</text>
+    <text x="197" y="645" text-anchor="middle" fill="#fde68a" font-size="11">PaddleOCR PP-OCRv5 + pypdfium2 + pdf-parse</text>
+    <text x="197" y="663" text-anchor="middle" fill="#fca5a5" font-size="10">Cloud: Gemini 3.5 Flash-Lite / GPT-4o-mini</text>
     <text x="197" y="681" text-anchor="middle" fill="#fed7aa" font-size="10">GSTIN • PAN • Udyam • RBI IFSC Validator</text>
 
     <rect x="354" y="600" width="282" height="94" rx="10" fill="#3f1d14" stroke="#fb7185" stroke-width="1.5"/>
     <text x="495" y="625" text-anchor="middle" fill="#ffe4e6" font-size="13" font-weight="700">Product Detection &amp; Color AI</text>
-    <text x="495" y="645" text-anchor="middle" fill="#fecdd3" font-size="11">python/product_detect.py (YOLOv11s + 11s-cls)</text>
-    <text x="495" y="663" text-anchor="middle" fill="#fda4af" font-size="10">OpenCV K-Means + Sharp Hex/Name Swatches</text>
-    <text x="495" y="681" text-anchor="middle" fill="#fecdd3" font-size="10">Cloud Fallback: Gemini/OpenAI BBox JSON</text>
+    <text x="495" y="645" text-anchor="middle" fill="#fecdd3" font-size="11">YOLOv11s • Gemini/OpenAI • SigLIP ONNX</text>
+    <text x="495" y="663" text-anchor="middle" fill="#fda4af" font-size="10">TF.js (COCO-SSD + MobileNetV2 GCS) Fallback</text>
+    <text x="495" y="681" text-anchor="middle" fill="#fecdd3" font-size="10">Sharp Foreground BBox + K-Means Colors</text>
 
     <rect x="652" y="600" width="282" height="94" rx="10" fill="#3f1d14" stroke="#fbbf24" stroke-width="1.5"/>
     <text x="793" y="625" text-anchor="middle" fill="#fef3c7" font-size="13" font-weight="700">NIC-2004 &amp; Compliance Engine</text>
@@ -191,7 +191,7 @@
     <rect x="354" y="796" width="282" height="78" rx="10" fill="#14532d" stroke="#4ade80" stroke-width="1.5"/>
     <text x="495" y="822" text-anchor="middle" fill="#dcfce7" font-size="13" font-weight="700">Catalog &amp; Taxonomy Store</text>
     <text x="495" y="844" text-anchor="middle" fill="#86efac" font-size="11">products • product_analysis • taxonomy_mappings</text>
-    <text x="495" y="860" text-anchor="middle" fill="#bbf7d0" font-size="10">YOLOv11 Boxes, Swatches, NIC-2004, HSN</text>
+    <text x="495" y="860" text-anchor="middle" fill="#bbf7d0" font-size="10">BBoxes, Color Swatches, NIC-2004, HSN</text>
 
     <rect x="652" y="796" width="282" height="78" rx="10" fill="#14532d" stroke="#4ade80" stroke-width="1.5"/>
     <text x="793" y="822" text-anchor="middle" fill="#dcfce7" font-size="13" font-weight="700">Compliance Audit Store</text>

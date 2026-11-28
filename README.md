@@ -1,6 +1,6 @@
 # ONDC Auto-OnBoarder for MSMEs
 
-An AI-powered platform that automates **ONDC (Open Network for Digital Commerce)** seller onboarding for Micro, Small, and Medium Enterprises (MSMEs) — cutting technical onboarding from weeks to hours across **Document KYC OCR**, **YOLOv11 Visual Catalog Generation**, **NIC-2004 Taxonomy Mapping**, **Compliance Auto-Fix**, **One-Click BPP Seller App Generation**, and **Live Beckn v1.2.0 API Testing**.
+An AI-powered platform that automates **ONDC (Open Network for Digital Commerce)** seller onboarding for Micro, Small, and Medium Enterprises (MSMEs) — cutting technical onboarding from weeks to hours across **Document KYC OCR**, **Multi-Tier Visual Catalog Generation**, **NIC-2004 Taxonomy Mapping**, **Compliance Auto-Fix**, **One-Click BPP Seller App Generation**, and **Live Beckn v1.2.0 API Testing**.
 
 - **Frontend (Vercel)**: `https://ondcformsme.vercel.app`
 - **Backend API & BPP (Render)**: `https://ondc-auto-onboarding-for-msmes.onrender.com`
@@ -13,8 +13,8 @@ An AI-powered platform that automates **ONDC (Open Network for Digital Commerce)
 
 | Area | Implemented Capability | Key Files |
 |---|---|---|
-| **Automated Onboarding (OCR/NLP)** | **PaddleOCR (`PP-OCRv5`) + `pypdfium2`** local extraction with **Gemini 2.0 Flash / OpenAI Vision** cloud fallback for PDFs & images; extracts & validates GSTIN, PAN, Udyam, IFSC (11-char RBI), Bank A/c, Legal Name, Address into `business_profiles` | [paddle_ocr.py](python/paddle_ocr.py), [paddleOCRService.ts](server/services/paddleOCRService.ts), [realAIService.ts](server/services/realAIService.ts), [documentValidationService.ts](server/services/documentValidationService.ts) |
-| **Computer Vision Catalog** | **YOLOv11 (`yolo11s.pt` + `yolo11s-cls.pt`)** object detection & fine classification + bounding-box inset **OpenCV K-Means perceptual color extraction** (with Cloud Vision + `sharp` fallback for Render Free tier) | [product_detect.py](python/product_detect.py), [productVisionService.ts](server/services/productVisionService.ts), [products.ts](server/routes/products.ts), [ProductCatalog.tsx](client/pages/ProductCatalog.tsx) |
+| **Automated Onboarding (OCR/NLP)** | **PaddleOCR (`PP-OCRv5`) + `pypdfium2`** local extraction with **`pdf-parse`** and **Gemini 3.5 Flash-Lite / OpenAI Vision** cloud fallback for PDFs & images; extracts & validates GSTIN, PAN, Udyam, IFSC (11-char RBI), Bank A/c, Legal Name, Address into `business_profiles` | [paddle_ocr.py](python/paddle_ocr.py), [paddleOCRService.ts](server/services/paddleOCRService.ts), [realAIService.ts](server/services/realAIService.ts), [documentValidationService.ts](server/services/documentValidationService.ts) |
+| **Computer Vision Catalog** | 4-tier hybrid pipeline: **YOLOv11 (`yolo11s.pt` + `yolo11s-cls.pt`)** -> **Cloud Vision (Gemini 3.5 Flash-Lite / GPT-4o-mini)** -> **Open-Vocabulary SigLIP (`Xenova/siglip-base-patch16-224` ONNX, 109+ Indian retail classes + `sharp` foreground bbox)** -> **TensorFlow.js (`coco-ssd` + `MobileNetV2` GCS CDN)** + **K-Means / Sharp perceptual color extraction** | [product_detect.py](python/product_detect.py), [productVisionService.ts](server/services/productVisionService.ts), [retailSiglipEmbeddings.json](server/data/retailSiglipEmbeddings.json), [products.ts](server/routes/products.ts), [ProductCatalog.tsx](client/pages/ProductCatalog.tsx) |
 | **Taxonomy & Compliance-by-Default** | Multi-signal **NIC-2004 / ONDC v1.2.0 (`ONDC:RET10`–`RET18`)** matcher with HSN & GST rates, 4-section Compliance Engine, and one-click AI Auto-Fix for descriptions, HSN codes, currency & taxonomy | [ondcTaxonomy.ts](shared/ondcTaxonomy.ts), [taxonomyMappingService.ts](server/services/taxonomyMappingService.ts), [compliance.ts](server/routes/compliance.ts), [ComplianceCheck.tsx](client/pages/ComplianceCheck.tsx) |
 | **One-Click Seller App & API Specs** | Synthesizes **Ed25519 / X25519** keys, `bpp-config.json`, `ondc-catalog.json`, Beckn payload templates & **OpenAPI 3.0.3 Spec** (`/api/bpp/openapi.json`) + reference backend (`retail-bpp/`) | [bppAutoGenerationService.ts](server/services/bppAutoGenerationService.ts), [bpp.ts](server/routes/bpp.ts), [server/bpp/index.ts](server/bpp/index.ts), [retail-bpp/index.js](retail-bpp/index.js) |
 | **AI-Automated API Testing** | Auto-fills buyer, provider, item & order parameters via `/api/ondc/auto-fill`, tracks live KPI readiness scorecard, executes 6-step Beckn flow (`search` -> `select` -> `init` -> `confirm` -> `status` -> `track`), logs real quotes & callbacks | [ondc-api-testing.ts](server/routes/ondc-api-testing.ts), [APITesting.tsx](client/pages/APITesting.tsx), [OrderManagement.tsx](client/pages/OrderManagement.tsx) |
@@ -61,8 +61,8 @@ flowchart TB
 
     subgraph AI["4. AI / Computer Vision / ONDC Intelligence Layer"]
         direction LR
-        AI_OCR["PaddleOCR PP-OCRv5 + pypdfium2<br/>Fallback: Gemini 2.0 Flash / OpenAI Vision<br/>realAIService.ts + documentValidationService.ts"]:::aiOcr
-        AI_YOLO["YOLOv11s + YOLO11s-cls + K-Means Color<br/>Fallback: Cloud Vision BBox + Sharp Colors<br/>python/product_detect.py + productVisionService.ts"]:::aiVis
+        AI_OCR["PaddleOCR PP-OCRv5 + pypdfium2 + pdf-parse<br/>Cloud Fallback: Gemini 3.5 Flash-Lite / GPT-4o-mini<br/>realAIService.ts + documentValidationService.ts"]:::aiOcr
+        AI_YOLO["YOLOv11s/cls -> Gemini/OpenAI Cloud Vision<br/>-> SigLIP ONNX (109+ Retail Classes) + Sharp BBox<br/>-> TensorFlow.js (COCO-SSD + MobileNetV2) + Color AI"]:::aiVis
         AI_TAX["ONDC NIC-2004 & HSN/GST Matcher<br/>ONDC:RET10 - RET18 Engine<br/>shared/ondcTaxonomy.ts"]:::aiOcr
         AI_GEN["Ed25519 / X25519 Keygen & Specs<br/>bpp-config, ondc-catalog, OpenAPI 3.0.3<br/>bppAutoGenerationService.ts"]:::aiVis
     end
@@ -98,20 +98,20 @@ sequenceDiagram
     actor Seller as MSME Seller (Browser)
     participant UI as Vercel SPA (React 18)
     participant API as Render API + BPP (Express 5)
-    participant AI as AI Engines (PaddleOCR / YOLOv11 / Cloud Vision)
+    participant AI as AI Engines (PaddleOCR / YOLOv11 / SigLIP / TF.js / Cloud Vision)
     participant DB as Supabase PostgreSQL
 
     Seller->>UI: Upload GST / PAN / Udyam / Bank PDF or Image
     UI->>API: POST /api/business-docs/upload
-    API->>AI: PaddleOCR PP-OCRv5 -> pypdfium2 -> Gemini/OpenAI fallback
+    API->>AI: PaddleOCR PP-OCRv5 -> pdf-parse/pypdfium2 -> Gemini 3.5/OpenAI
     AI-->>API: Validated GSTIN, PAN, Udyam, IFSC, Legal Name, Address
     API->>DB: Upsert documents & business_profiles
     API-->>UI: Populated Seller KYC Profile
 
     Seller->>UI: Upload Product Images + Base Prices
     UI->>API: POST /api/products/analyze-batch
-    API->>AI: YOLOv11s + YOLO11s-cls + K-Means Color Swatches
-    AI-->>API: Bounding Boxes, Labels, Hex Colors, NIC-2004 Category
+    API->>AI: YOLOv11 -> Cloud Vision -> SigLIP (ONNX) -> TF.js (COCO-SSD + MobileNetV2)
+    AI-->>API: Subject BBoxes, Retail Names, Hex Colors, NIC-2004 Category
     API->>DB: Store products, product_analysis & taxonomy_mappings
     API-->>UI: Catalog Cards with SVG BBox Overlays & Swatches
 
@@ -143,8 +143,9 @@ c:\ONDC V1
 │   └── pages/                      # Core onboarding modules + /how-it-works Video & Voice player
 ├── server/                         # Express 5 TypeScript backend & ONDC BPP engine
 │   ├── bpp/index.ts                # Live Beckn /search, /select, /init, /confirm, /status, /track, /cancel
+│   ├── data/                       # Precomputed SigLIP retail embeddings (109+ ONDC classes)
 │   ├── routes/                     # REST endpoints (documents, products, compliance, bpp, deployment, ondc-api-testing)
-│   ├── services/                   # PaddleOCR, YOLOv11 Vision, Taxonomy, Compliance, BPP Generator + __tests__/
+│   ├── services/                   # PaddleOCR, YOLOv11, SigLIP ONNX, TensorFlow.js (COCO-SSD/MobileNetV2), Taxonomy & BPP
 │   ├── validators/ondcValidator.ts # ONDC v1.2.0 schema & profile validator
 │   ├── db.ts                       # Supabase TLS PostgreSQL pool & schema bootstrap
 │   └── index.ts                    # Server bootstrap, static uploads & route registry

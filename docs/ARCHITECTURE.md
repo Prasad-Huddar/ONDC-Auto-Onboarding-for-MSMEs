@@ -27,23 +27,8 @@
           │                  │                  │                  │
           ▼                  ▼                  ▼                  ▼
 ┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐
-│  YOLOv8 Service │ │  CLIP Service   │ │ LLaMA-2 Service │ │ Sentence-Trans  │
-│  (Primary)      │ │  (Validation)   │ │  (Primary)      │ │ Service         │
-│                 │ │                 │ │                 │ │  (Primary)      │
-│  ┌───────────┐  │ │  ┌───────────┐  │ │  ┌───────────┐  │ │  ┌───────────┐  │
-│  │  YOLOv8   │  │ │  │   CLIP    │  │ │  │  LLaMA-2  │  │ │  │ Sentence  │  │
-│  │  Python   │  │ │  │  Python   │  │ │  │  Python   │  │ │  │Transform  │  │
-│  │  Script   │  │ │  │  Script   │  │ │  │  Script   │  │ │  │  Python   │  │
-│  └───────────┘  │ │  └───────────┘  │ │  └───────────┘  │ │  └───────────┘  │
-│                 │ │                 │ │                 │ │                 │
-│  Detects:       │ │  Validates:     │ │  Generates:     │ │  Maps to:       │
-│  • Objects      │ │  • Similarity   │ │  • Title        │ │  • Category     │
-│  • Categories   │ │  • Quality      │ │  • Description  │ │  • Subcategory  │
-│  • Attributes   │ │  • Consistency  │ │  • Attributes   │ │  • Taxonomy Code│
-│  • Colors       │ │  • Flags        │ │  • Features     │ │  • Confidence   │
-│                 │ │                 │ │  • Keywords     │ │                 │
-│  ↓ Fallback     │ │  ↓ Fallback     │ │  ↓ Fallback     │ │  ↓ Fallback     │
-│  Basic Analysis │ │  Skip           │ │  Rule-based     │ │  Keyword-based  │
+│ YOLOv11 / SigLIP│ │ Cloud & SigLIP  │ │ ONDC Metadata   │ │ NIC-2004 / HSN  │
+│ (Detection/BBox)│ │ (Open-Vocab AI) │ │ & Color KMeans  │ │ Taxonomy Engine │
 └─────────────────┘ └─────────────────┘ └─────────────────┘ └─────────────────┘
           │                  │                  │                  │
           └──────────────────┴──────────────────┴──────────────────┘
@@ -101,70 +86,12 @@
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Backup Strategy Flow
+## 4-Tier Product Vision Engine Hierarchy
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                    BACKUP STRATEGY FLOW                                  │
-└─────────────────────────────────────────────────────────────────────────┘
-
-Image Analysis:
-┌──────────┐    Success?    ┌──────────┐
-│ YOLOv8   │───────Yes─────▶│ Continue │
-│ (Primary)│                └──────────┘
-└──────────┘
-     │
-     No
-     ▼
-┌──────────┐    Success?    ┌──────────┐
-│  Basic   │───────Yes─────▶│ Continue │
-│ Analysis │                └──────────┘
-│ (Backup) │
-└──────────┘
-
-Image Validation:
-┌──────────┐    Success?    ┌──────────┐
-│   CLIP   │───────Yes─────▶│ Validate │
-│(Primary) │                └──────────┘
-└──────────┘
-     │
-     No
-     ▼
-┌──────────┐
-│   Skip   │
-│Validation│
-│ (Backup) │
-└──────────┘
-
-Text Generation:
-┌──────────┐    Success?    ┌──────────┐
-│ LLaMA-2  │───────Yes─────▶│ Use AI   │
-│(Primary) │                │ Metadata │
-└──────────┘                └──────────┘
-     │
-     No
-     ▼
-┌──────────┐    Success?    ┌──────────┐
-│Rule-based│───────Yes─────▶│ Use      │
-│Extraction│                │ Extracted│
-│ (Backup) │                │ Metadata │
-└──────────┘                └──────────┘
-
-Taxonomy Mapping:
-┌──────────┐    Success?    ┌──────────┐
-│Sentence  │───────Yes─────▶│ Use      │
-│Transform │                │ Semantic │
-│(Primary) │                │ Mapping  │
-└──────────┘                └──────────┘
-     │
-     No
-     ▼
-┌──────────┐    Success?    ┌──────────┐
-│ Keyword  │───────Yes─────▶│ Use      │
-│  Based   │                │ Keyword  │
-│ (Backup) │                │ Mapping  │
-└──────────┘                └──────────┘
-```
+1. **YOLOv11 (Optional Local Python)**: `python/product_detect.py` (`yolo11s.pt` + `yolo11s-cls.pt` + OpenCV K-Means colors)
+2. **Cloud Vision (Optional API Key)**: `Gemini 3.5 Flash-Lite` → `OpenAI GPT-4o-mini`
+3. **Open-Vocabulary SigLIP ONNX (Built-in Node Zero-Key Engine)**: `Xenova/siglip-base-patch16-224` (`q8`) with precomputed `server/data/retailSiglipEmbeddings.json` (109+ Indian retail categories) + `sharp` foreground bounding boxes (~180 ms/image, ~244 MB RSS)
+4. **TensorFlow.js Last-Resort Fallback**: `@tensorflow-models/coco-ssd` + `@tensorflow-models/mobilenet` (direct GCS CDN) + `sharp` K-Means palette extraction
 
 ## Data Flow
 

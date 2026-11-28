@@ -375,14 +375,14 @@ export default function BusinessDocuments() {
         file,
         ocrEngine: 'paddle',
         progress: 0,
-        progressMessage: 'Initializing PaddleOCR document processing',
+        progressMessage: 'Initializing AI document extraction',
         progressStatus: 'initializing',
       };
 
       setDocuments(prev => [...prev, newDocument]);
 
       try {
-        toast.info(`📄 Processing ${file.name} with PaddleOCR...`);
+        toast.info(`📄 Processing ${file.name} with AI Document Extractor...`);
 
         const authHeaders = {
           'X-User-Id': userId || 'anonymous',
@@ -644,15 +644,15 @@ export default function BusinessDocuments() {
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-2">
-              <Label>AI-Powered OCR Engine</Label>
+              <Label>AI Document Extraction</Label>
               <div className="flex gap-4">
                 <div className="px-3 py-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg flex items-center gap-2">
                   <Zap className="h-4 w-4 text-blue-600" />
-                  <span className="text-sm font-medium">OCR Engine: PaddleOCR</span>
+                  <span className="text-sm font-medium">AI OCR & Field Extraction</span>
                   <Badge variant="secondary" className="text-xs">Active</Badge>
                 </div>
               </div>
-              <p className="text-xs text-gray-500">Upload PDF documents for AI-powered text extraction</p>
+              <p className="text-xs text-gray-500">Upload PDF or image documents for automated text & KYC field extraction</p>
             </div>
 
 
@@ -858,7 +858,7 @@ export default function BusinessDocuments() {
                   <CardContent>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-sm">
-                        <span>{doc.progressMessage || 'Processing with PaddleOCR...'}</span>
+                        <span>{doc.progressMessage || 'Extracting document fields...'}</span>
                         <span>{doc.progress || 0}%</span>
                       </div>
                       <Progress value={doc.progress || 0} className="h-2" />

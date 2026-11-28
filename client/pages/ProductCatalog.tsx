@@ -1017,7 +1017,7 @@ export default function ProductCatalog() {
                 </div>
 
                 <h3 className="text-xl font-semibold mb-2 text-gray-800 dark:text-white">
-                  {isDragActive ? 'Drop images to analyze!' : 'Drag & Drop Product Images (YOLOv11)'}
+                  {isDragActive ? 'Drop images to analyze!' : 'Drag & Drop Product Images'}
                 </h3>
 
                 <p className="text-sm text-gray-500 max-w-xs mb-6">
@@ -1038,7 +1038,7 @@ export default function ProductCatalog() {
                       <div className="text-left">
                         <p className="font-semibold text-gray-900 dark:text-white">{productImages.length} Image{productImages.length === 1 ? '' : 's'} Selected</p>
                         <p className="text-xs text-gray-500">
-                          {productImages.length >= 10 ? 'Ready for YOLOv11 Analysis' : 'Ready for YOLOv11 Analysis (10+ recommended)'}
+                          {productImages.length >= 10 ? 'Ready for AI Product Analysis' : 'Ready for AI Product Analysis (10+ recommended)'}
                         </p>
                       </div>
                     </div>
@@ -1168,12 +1168,7 @@ export default function ProductCatalog() {
                                 />
                                 {item.confidence != null && item.confidence > 0 && (
                                   <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200 border border-purple-200 dark:border-purple-800 text-xs font-medium">
-                                    {item.engines?.includes('yolov11')
-                                      ? 'YOLOv11'
-                                      : item.engines?.includes('cloud-vision')
-                                        ? 'Vision AI'
-                                        : 'Object AI'}{' '}
-                                    {Math.round(item.confidence * 100)}%
+                                    AI Detected {Math.round(item.confidence * 100)}%
                                   </Badge>
                                 )}
                               </div>
@@ -1404,7 +1399,7 @@ export default function ProductCatalog() {
                     Generated ONDC Product Catalog ({products.length})
                   </CardTitle>
                   <CardDescription>
-                    YOLOv11 object detections, perceptual color extraction, and ONDC NIC-2004 taxonomy mapping
+                    Automated product detection, color extraction, and ONDC NIC-2004 taxonomy mapping
                   </CardDescription>
                 </div>
                 <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200 border border-purple-200 dark:border-purple-800">
