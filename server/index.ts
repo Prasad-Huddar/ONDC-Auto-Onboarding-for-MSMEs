@@ -4,7 +4,7 @@ import cors from "cors";
 // import swaggerUi from "swagger-ui-express"; // Removed
 import path from "path";
 import { fileURLToPath } from "url";
-import { connectToDatabase } from "./db.js";
+import { connectToDatabase, getDbDiagnostics } from "./db.js";
 import { handleDemo } from "./routes/demo.js";
 import { listProducts, getProduct, createProduct, updateProduct, deleteProduct, generateProducts, clearProducts, analyzeBatchImages } from "./routes/products.js";
 import { validateProductsForExport } from "./routes/productValidation.js";
@@ -89,9 +89,14 @@ export async function createServer(staticPath?: string) {
 
 
   // Health check
-  app.get("/api/ping", (_req, res) => {
+  app.get("/api/ping", async (_req, res) => {
     const ping = process.env.PING_MESSAGE ?? "ping";
-    res.json({ message: ping, status: "ok" });
+    let diag = getDbDiagnostics();
+    if (!diag.dbConnected && (diag.hasDatabaseUrl || diag.hasDbHost)) {
+      await connectToDatabase().catch(() => {});
+      diag = getDbDiagnostics();
+    }
+    res.json({ message: ping, status: "ok", ...diag });
   });
 
   app.get("/api/demo", handleDemo);

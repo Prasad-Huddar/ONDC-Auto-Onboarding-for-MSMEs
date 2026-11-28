@@ -3,6 +3,19 @@ import pg from "pg";
 const { Pool } = pg;
 
 let pool: pg.Pool | null = null;
+let lastDbError: string | null = null;
+let dbConnectionMode: "direct" | "ipv4-pooler" | "unconnected" = "unconnected";
+
+export function getDbDiagnostics() {
+  const rawUrl = process.env.DATABASE_URL || "";
+  return {
+    dbConnected: Boolean(pool),
+    dbMode: dbConnectionMode,
+    hasDatabaseUrl: Boolean(rawUrl),
+    hasDbHost: Boolean(process.env.DB_HOST),
+    dbLastError: lastDbError,
+  };
+}
 
 function createPoolWithConfig(config: pg.PoolConfig): pg.Pool {
   const created = new Pool({
@@ -104,16 +117,22 @@ export async function connectToDatabase() {
     const client = await pool.connect();
     console.log("✅ Connected to PostgreSQL database");
     client.release();
+    dbConnectionMode = "direct";
+    lastDbError = null;
 
     await initializeSchema();
   } catch (error: any) {
-    console.warn("⚠️  Primary PostgreSQL connection failed:", error.message);
+    const primaryMsg = (error?.message || String(error)).replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted]");
+    lastDbError = `primary: ${primaryMsg}`;
+    console.warn("⚠️  Primary PostgreSQL connection failed:", primaryMsg);
     await pool.end().catch(() => {});
     pool = null;
 
     const poolerPool = await trySupabaseIpv4Pooler(connectionString, requiresSsl);
     if (poolerPool) {
       pool = poolerPool;
+      dbConnectionMode = "ipv4-pooler";
+      lastDbError = null;
       try {
         await initializeSchema();
       } catch (schemaErr: any) {
@@ -122,7 +141,13 @@ export async function connectToDatabase() {
       return pool;
     }
 
-    console.warn("⚠️  Database connection failed, running in offline mode:", error.message);
+    dbConnectionMode = "unconnected";
+    if (!process.env.DATABASE_URL && !process.env.DB_HOST) {
+      lastDbError = "Neither DATABASE_URL nor DB_HOST is set in environment";
+    } else {
+      lastDbError = `${lastDbError}; ipv4-pooler fallback also failed`;
+    }
+    console.warn("⚠️  Database connection failed, running in offline mode:", primaryMsg);
     console.warn("💡 To enable full functionality, please start PostgreSQL and ensure database credentials are correct");
   }
 
