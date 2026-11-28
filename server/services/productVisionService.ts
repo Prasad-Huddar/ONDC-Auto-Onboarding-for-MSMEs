@@ -139,7 +139,7 @@ const IMAGENET_RULES: Array<{ match: RegExp; category: string; subcategory: stri
     { match: /\b(laptop|notebook|desktop computer|computer keyboard|keyboard|computer mouse|mouse|monitor|printer|scanner|hard disc|modem|router)\b/i, category: 'Electronics & Appliances', subcategory: 'Computers', nic: 'nic2004:30010', domain: 'ONDC:RET14' },
     { match: /\b(cellphone|cellular telephone|smartphone|iphone|handset|ipod|charger|power adapter|ac adapter|usb|power bank|cable|plug)\b/i, category: 'Electronics & Appliances', subcategory: 'Mobiles & Accessories', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
     { match: /\b(television|screen|camera|reflex camera|polaroid|webcam|speaker|loudspeaker|microphone|amplifier|radio|headphone|headset|earphone|earbud|cassette|cd player)\b/i, category: 'Electronics & Appliances', subcategory: 'Audio & Video', nic: 'nic2004:26401', domain: 'ONDC:RET14' },
-    { match: /\b(fridge|refrigerator|freezer|microwave|oven|stove|toaster|blender|mixer|coffeepot|espresso maker|dishwasher|washing machine|iron|vacuum|space heater|electric fan|hair drier|waffle iron)\b/i, category: 'Electronics & Appliances', subcategory: 'Home Appliances', nic: 'nic2004:29301', domain: 'ONDC:RET15' },
+    { match: /\b(fridge|refrigerator|freezer|microwave|oven|stove|toaster|blender|mixer|coffeepot|espresso maker|dishwasher|washing machine|iron|vacuum|space heater|water heater|immersion rod|geyser|electric fan|hair drier|waffle iron)\b/i, category: 'Electronics & Appliances', subcategory: 'Home Appliances', nic: 'nic2004:29301', domain: 'ONDC:RET15' },
     { match: /\b(banana|apple|orange|lemon|strawberry|pineapple|fig|grape|pomegranate|mango|coconut|peach|pear|plum)\b/i, category: 'Food & Beverages', subcategory: 'Fruits', nic: 'nic2004:55201', domain: 'ONDC:RET10' },
     { match: /\b(broccoli|cauliflower|cucumber|bell pepper|cabbage|potato|tomato|carrot|onion|garlic|mushroom|zucchini)\b/i, category: 'Food & Beverages', subcategory: 'Vegetables', nic: 'nic2004:55201', domain: 'ONDC:RET10' },
     { match: /\b(pizza|cheeseburger|hotdog|burrito|sandwich|hamburger|bagel|bread|pretzel|ice cream|ice lolly|chocolate|cupcake|cake|biscuit|cookie)\b/i, category: 'Food & Beverages', subcategory: 'Packaged & Bakery Food', nic: 'nic2004:55201', domain: 'ONDC:RET11' },
@@ -488,7 +488,33 @@ const NAMED_COLOR_HEX: Record<string, string> = {
 
 const COCO_SUSPICIOUS_FOR_RETAIL = new Set([
     'scissors', 'vase', 'cup', 'toothbrush', 'remote', 'frisbee', 'knife', 'fork', 'tie',
+    'cake', 'snowboard', 'skis', 'surfboard', 'kite', 'airplane',
 ]);
+
+async function callGeminiWithTimeout(
+    model: string,
+    body: object,
+    timeoutMs: number
+): Promise<Response | null> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+        const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY!)}`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+                signal: ctrl.signal as any,
+            }
+        );
+        clearTimeout(timer);
+        return resp;
+    } catch {
+        clearTimeout(timer);
+        return null;
+    }
+}
 
 async function runCloudVisionFallback(
     imageBuffer: Buffer,
@@ -510,44 +536,59 @@ async function runCloudVisionFallback(
         const imgH = meta.height || 640;
         const resized = await sharp(imageBuffer).rotate().resize({ width: 768, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
         const b64 = resized.toString('base64');
-        const prompt = `Analyze this retail product image${textDescription ? ` (seller hint: "${textDescription}")` : ''} for an Indian ONDC e-commerce catalog.
-Return ONLY valid JSON matching this schema:
+        const hint = textDescription ? ` Seller hint: "${textDescription}".` : '';
+        const prompt = `You are an expert Indian ONDC e-commerce product classifier.${hint}
+Analyze the product image carefully. Return ONLY valid JSON (no markdown):
 {
-  "product_name": "concise specific retail product title (e.g. 'Wireless Over-Ear Headphones', 'Plastic Floor Broom', 'Stainless Steel Potato Masher', 'Blue Plastic Utility Bucket', 'Black Slide Sandals', 'White Sports Sneakers', 'Dual-Port USB Wall Charger', 'Makeup Blending Brush')",
-  "brand": "visible brand name or empty string",
-  "category": "exact match from: Fashion & Lifestyle | Electronics & Appliances | Food & Beverages | Health & Personal Care | Home & Garden | Sports & Fitness | Books & Media | Toys & Games | Automotive | Office & Business | Pet Supplies",
-  "subcategory": "specific retail subcategory (2-3 words)",
-  "primary_color": "main product color name (e.g. Black, Blue, White, Silver, Brown, Red)",
-  "objects": [{ "label": "specific object name", "confidence": 0.94, "bbox_norm": [ymin, xmin, ymax, xmax] }]
+  "product_name": "EXACT specific product name as it would appear in an e-commerce catalog. Examples: 'Floor Cleaning Broom', 'Wireless Bluetooth Headphones', 'Blue Plastic Bucket', 'Flip Flop Slippers', 'Running Sports Shoes', 'USB Wall Charger', 'Electric Immersion Rod Water Heater', 'Makeup Foundation Brush', 'Steel Potato Masher', 'Cotton Kurta', 'LED Desk Lamp'",
+  "brand": "brand name visible in image, or empty string if not visible",
+  "category": "one of: Fashion & Lifestyle | Electronics & Appliances | Food & Beverages | Health & Personal Care | Home & Garden | Sports & Fitness | Books & Media | Toys & Games | Automotive | Office & Business | Pet Supplies",
+  "subcategory": "2-3 word specific subcategory e.g. 'Cleaning Tools', 'Over-Ear Headphones', 'Utility Buckets', 'Casual Footwear', 'Kitchen Tools'",
+  "primary_color": "dominant product color: Black | White | Brown | Blue | Red | Green | Yellow | Orange | Pink | Purple | Silver | Grey | Gold | Transparent",
+  "objects": [{"label": "object label matching product_name", "confidence": 0.95, "bbox_norm": [100, 100, 900, 900]}]
 }
-Rules: bbox_norm values must be integers 0..1000. Never guess 'Scissors' for headphones or 'Cup' for a utility bucket.`;
+CRITICAL RULES:
+- If you see a broom/mop → product_name must include 'Broom' or 'Mop'
+- If you see headphones/earphones → product_name must include 'Headphones' NOT 'Scissors'  
+- If you see a bucket/pail → product_name must include 'Bucket' NOT 'Cup'
+- If you see shoes/sandals/slippers → include the specific footwear type
+- If you see a water heater/immersion rod → include 'Water Heater' or 'Immersion Rod'
+- bbox_norm values must be integers 0..1000 representing [ymin, xmin, ymax, xmax]`;
 
         let parsed: any = null;
         let modelUsed = 'cloud-vision';
 
         if (process.env.GEMINI_API_KEY) {
-            // Model cascade: use confirmed-working models only (gemini-2.5-flash=404, gemini-flash-latest=503, gemini-3.8-flash=timeout)
-            const models = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
-            for (const model of models) {
+            // Cascade: gemini-3.5-flash-lite is confirmed fastest & most reliable for image vision
+            // gemini-3.5-flash / gemini-3.1-flash-lite as backup (may hit 503 under load)
+            const modelCandidates = [
+                { name: 'gemini-3.5-flash-lite', timeout: 25000 },
+                { name: 'gemini-3.5-flash', timeout: 30000 },
+                { name: 'gemini-3.1-flash-lite', timeout: 30000 },
+                { name: 'gemini-3.6-flash', timeout: 25000 },
+                { name: 'gemini-3.7-flash', timeout: 25000 },
+            ];
+
+            const requestBody = {
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        { inline_data: { mime_type: 'image/jpeg', data: b64 } },
+                    ],
+                }],
+                generationConfig: { temperature: 0.05, responseMimeType: 'application/json', maxOutputTokens: 512 },
+            };
+
+            for (const { name: model, timeout } of modelCandidates) {
+                // Try each model up to 2 times (once for 503, once for 429)
                 for (let attempt = 0; attempt < 2; attempt++) {
-                    const resp = await fetch(
-                        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
-                        {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                contents: [{
-                                    parts: [
-                                        { text: prompt },
-                                        { inline_data: { mime_type: 'image/jpeg', data: b64 } },
-                                    ],
-                                }],
-                                generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-                            }),
-                        }
-                    );
+                    const resp = await callGeminiWithTimeout(model, requestBody, timeout);
+                    if (!resp) {
+                        console.log(`[Vision] ${model} timed out after ${timeout}ms, trying next`);
+                        break; // timeout → try next model
+                    }
                     if (resp.ok) {
-                        const gJson: any = await resp.json();
+                        const gJson: any = await resp.json().catch(() => ({}));
                         const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
                         if (rawText) {
                             try {
@@ -556,17 +597,18 @@ Rules: bbox_norm values must be integers 0..1000. Never guess 'Scissors' for hea
                             } catch {
                                 const m = rawText.match(/\{[\s\S]*\}/);
                                 if (m) {
-                                    parsed = JSON.parse(m[0]);
-                                    modelUsed = model;
+                                    try { parsed = JSON.parse(m[0]); modelUsed = model; } catch { /* ignore */ }
                                 }
                             }
                         }
                         break;
                     }
-                    if (resp.status === 429 && attempt === 0) {
-                        await new Promise(r => setTimeout(r, 1200));
+                    if ((resp.status === 429 || resp.status === 503) && attempt === 0) {
+                        console.log(`[Vision] ${model} returned ${resp.status}, retrying after 1.5s...`);
+                        await new Promise(r => setTimeout(r, 1500));
                         continue;
                     }
+                    console.log(`[Vision] ${model} returned ${resp.status}, trying next model`);
                     break;
                 }
                 if (parsed) break;
@@ -574,32 +616,39 @@ Rules: bbox_norm values must be integers 0..1000. Never guess 'Scissors' for hea
         }
 
         if (!parsed && process.env.OPENAI_API_KEY) {
-            const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-                },
-                body: JSON.stringify({
-                    model: 'gpt-4o-mini',
-                    response_format: { type: 'json_object' },
-                    messages: [{
-                        role: 'user',
-                        content: [
-                            { type: 'text', text: prompt },
-                            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } },
-                        ],
-                    }],
-                    max_tokens: 400,
-                }),
-            });
-            if (resp.ok) {
-                const oJson: any = await resp.json();
-                const content = oJson?.choices?.[0]?.message?.content || '';
-                if (content) {
-                    parsed = JSON.parse(content);
-                    modelUsed = 'gpt-4o-mini';
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 20000);
+            try {
+                const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+                    },
+                    body: JSON.stringify({
+                        model: 'gpt-4o-mini',
+                        response_format: { type: 'json_object' },
+                        messages: [{
+                            role: 'user',
+                            content: [
+                                { type: 'text', text: prompt },
+                                { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } },
+                            ],
+                        }],
+                        max_tokens: 400,
+                    }),
+                    signal: ctrl.signal as any,
+                });
+                if (resp.ok) {
+                    const oJson: any = await resp.json();
+                    const content = oJson?.choices?.[0]?.message?.content || '';
+                    if (content) {
+                        parsed = JSON.parse(content);
+                        modelUsed = 'gpt-4o-mini';
+                    }
                 }
+            } finally {
+                clearTimeout(timer);
             }
         }
 
@@ -727,8 +776,10 @@ export async function analyzeProductImage(
             topDet.confidence < 0.55 ||
             (COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(topDet.class)) && topDet.confidence < 0.88);
 
-        // Cloud Vision (Gemini 2.5 Flash) when Python YOLOv11 is absent or ambiguous on non-COCO retail items
-        if (yoloUncertain) {
+        // Cloud Vision: run when YOLOv11 is absent/ambiguous if Gemini or OpenAI API key is configured
+        // On Render (no Python), yoloUncertain is always true → Cloud Vision is the primary engine
+        if (yoloUncertain && (process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY)) {
+            console.log(`[Vision] Running Cloud Vision (yoloUncertain=${yoloUncertain}, detections=${detections.length})`);
             const cloud = await runCloudVisionFallback(imageBuffer, textDescription);
             if (cloud && (cloud.detections.length > 0 || cloud.classification.length > 0)) {
                 engines.push('cloud-vision');
@@ -740,9 +791,12 @@ export async function analyzeProductImage(
                     brand: cloud.brand,
                     primaryColorName: cloud.primaryColorName,
                 };
-                // Prioritize accurate retail labels from Cloud Vision ahead of uncertain COCO guesses
-                detections = [...cloud.detections, ...detections];
+                // Cloud Vision results take priority over uncertain COCO/YOLOv11 guesses
+                detections = [...cloud.detections, ...detections.filter(d => d.source === 'yolov11' && d.confidence >= 0.80)];
                 classificationTop5 = [...cloud.classification, ...classificationTop5];
+                console.log(`[Vision] Cloud Vision OK: productName="${cloud.productName}" model=${cloud.modelUsed}`);
+            } else {
+                console.log(`[Vision] Cloud Vision returned no results`);
             }
         }
 
@@ -779,7 +833,7 @@ export async function analyzeProductImage(
         await fs.unlink(tmpPath).catch(() => { });
     }
 
-    if (engines.length === 0 && colorPalette.length === 0) {
+    if (engines.length === 0 && colorPalette.length === 0 && !cloudMeta) {
         return { ...empty, error: 'No vision engine produced a result' };
     }
 
@@ -790,6 +844,7 @@ export async function analyzeProductImage(
     const nonPersonBoxes = detections.filter(d => normalizeLabel(d.class) !== 'person');
     const bestBox = nonPersonBoxes[0] || detections[0];
     const bestCls = classificationTop5[0];
+    const bestRetailCls = classificationTop5.find(c => c.confidence >= 0.12 && mapDetection(c.class));
 
     let chosenLabel = '';
     let chosenConf = 0;
@@ -800,23 +855,30 @@ export async function analyzeProductImage(
         chosenConf = bestBox?.source === 'cloud-vision' ? bestBox.confidence : 0.92;
         mapped = mapDetection(cloudMeta.productName) || mapDetection(cloudMeta.subcategory || '');
     } else if (bestBox && normalizeLabel(bestBox.class) !== 'person' && bestBox.confidence >= 0.35) {
-        const isSuspiciousCoco = bestBox.source === 'coco-ssd' && COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(bestBox.class)) && bestBox.confidence < 0.88;
-        if (isSuspiciousCoco && bestCls && bestCls.confidence >= 0.28) {
-            chosenLabel = bestCls.class.split(',')[0].trim();
-            chosenConf = bestCls.confidence;
-            mapped = mapDetection(bestCls.class);
+        const isSuspiciousCoco =
+            (bestBox.source === 'coco-ssd' || bestBox.source === 'yolov11') &&
+            COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(bestBox.class)) &&
+            bestBox.confidence < 0.90;
+        if (isSuspiciousCoco && bestRetailCls) {
+            chosenLabel = bestRetailCls.class.split(',')[0].trim();
+            chosenConf = Math.max(bestRetailCls.confidence, 0.55);
+            mapped = mapDetection(bestRetailCls.class);
         } else {
             chosenLabel = bestBox.class;
             chosenConf = bestBox.confidence;
             mapped = mapDetection(bestBox.class);
-            // Refine generic labels ("bottle", "cup") with higher-specificity classification if it maps cleanly
-            if (bestCls && bestCls.confidence >= 0.40 && mapDetection(bestCls.class)) {
-                chosenLabel = bestCls.class.split(',')[0].trim();
-                chosenConf = Math.max(chosenConf, bestCls.confidence);
-                mapped = mapDetection(bestCls.class);
+            // Refine generic labels ("bottle", "cup", "bowl") with higher-specificity retail classification
+            if (bestRetailCls && bestRetailCls.confidence >= 0.30 && mapDetection(bestRetailCls.class)) {
+                chosenLabel = bestRetailCls.class.split(',')[0].trim();
+                chosenConf = Math.max(chosenConf, bestRetailCls.confidence);
+                mapped = mapDetection(bestRetailCls.class);
             }
         }
-    } else if (bestCls && bestCls.confidence >= 0.2) {
+    } else if (bestRetailCls) {
+        chosenLabel = bestRetailCls.class.split(',')[0].trim();
+        chosenConf = bestRetailCls.confidence;
+        mapped = mapDetection(bestRetailCls.class);
+    } else if (bestCls && bestCls.confidence >= 0.15) {
         chosenLabel = bestCls.class.split(',')[0].trim();
         chosenConf = bestCls.confidence;
         mapped = mapDetection(bestCls.class);

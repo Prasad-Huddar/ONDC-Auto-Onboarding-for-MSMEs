@@ -190,10 +190,12 @@ export default function ProductCatalog() {
       
       const result = await catalogService.analyzeImages(productImages, authHeaders);
       
-      if (result.success && result.items) {
+      if (result.success && result.items && result.items.length > 0) {
         setAnalyzedItems(result.items);
         setHasAnalyzed(true);
-        toast.success('Images analyzed successfully. Please review the detected items.');
+        toast.success(`Detected ${result.items.length} product${result.items.length === 1 ? '' : 's'} — review names, colors & prices below.`);
+      } else {
+        toast.error(result.error || 'Image analysis returned no items. Please try again.');
       }
     } catch (error: any) {
       toast.error('Error analyzing images: ' + error.message);
@@ -224,8 +226,10 @@ export default function ProductCatalog() {
   // Drag and drop functionality for images
   const onDrop = useCallback((acceptedFiles: File[]) => {
     setProductImages(acceptedFiles);
+    setAnalyzedItems([]);
+    setHasAnalyzed(false);
     setValidationErrors([]); // Clear validation errors when new images uploaded
-    toast.success(`🖼️ Uploaded ${acceptedFiles.length} product images for AI analysis`);
+    toast.success(`🖼️ Uploaded ${acceptedFiles.length} product images — click "Analyze Images" to detect products`);
   }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -1128,19 +1132,19 @@ export default function ProductCatalog() {
                                         />
                                         <rect
                                           x={det.bbox.x1}
-                                          y={Math.max(0, det.bbox.y1 - imgH * 0.09)}
-                                          width={Math.min(imgW - det.bbox.x1, Math.max(det.bbox.width, imgW * 0.35))}
-                                          height={imgH * 0.09}
+                                          y={Math.max(0, det.bbox.y1 - imgH * 0.1)}
+                                          width={Math.max(0, Math.min(imgW - det.bbox.x1, Math.max(det.bbox.width, imgW * 0.55)))}
+                                          height={imgH * 0.1}
                                           fill={det.colorHex || '#7c3aed'}
                                         />
                                         <text
                                           x={det.bbox.x1 + 4}
-                                          y={Math.max(imgH * 0.065, det.bbox.y1 - imgH * 0.025)}
+                                          y={Math.max(imgH * 0.072, det.bbox.y1 - imgH * 0.025)}
                                           fill="#ffffff"
-                                          fontSize={Math.max(12, imgH * 0.055)}
-                                          fontWeight="bold"
+                                          fontSize={Math.max(11, imgH * 0.052)}
+                                          fontWeight="600"
                                         >
-                                          {det.class} {Math.round(det.confidence * 100)}%
+                                          {det.class.split(' ').slice(0, 3).join(' ')} {Math.round(det.confidence * 100)}%
                                         </text>
                                       </g>
                                     ))}
@@ -1403,7 +1407,9 @@ export default function ProductCatalog() {
                     YOLOv11 object detections, perceptual color extraction, and ONDC NIC-2004 taxonomy mapping
                   </CardDescription>
                 </div>
-                <Badge className="bg-purple-100 text-purple-800">YOLOv11 Active</Badge>
+                <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200 border border-purple-200 dark:border-purple-800">
+                  AI Vision Active
+                </Badge>
               </div>
             </CardHeader>
             <CardContent>
@@ -1442,19 +1448,19 @@ export default function ProductCatalog() {
                                     />
                                     <rect
                                       x={det.bbox.x1}
-                                      y={Math.max(0, det.bbox.y1 - imgSize.height * 0.09)}
-                                      width={Math.min(imgSize.width - det.bbox.x1, Math.max(det.bbox.width, imgSize.width * 0.35))}
-                                      height={imgSize.height * 0.09}
+                                      y={Math.max(0, det.bbox.y1 - imgSize.height * 0.1)}
+                                      width={Math.max(0, Math.min(imgSize.width - det.bbox.x1, Math.max(det.bbox.width, imgSize.width * 0.55)))}
+                                      height={imgSize.height * 0.1}
                                       fill={det.colorHex || '#7c3aed'}
                                     />
                                     <text
                                       x={det.bbox.x1 + 4}
-                                      y={Math.max(imgSize.height * 0.065, det.bbox.y1 - imgSize.height * 0.025)}
+                                      y={Math.max(imgSize.height * 0.072, det.bbox.y1 - imgSize.height * 0.025)}
                                       fill="#ffffff"
-                                      fontSize={Math.max(12, imgSize.height * 0.055)}
-                                      fontWeight="bold"
+                                      fontSize={Math.max(11, imgSize.height * 0.052)}
+                                      fontWeight="600"
                                     >
-                                      {det.class} {Math.round((det.confidence || 0) * 100)}%
+                                      {String(det.class || '').split(' ').slice(0, 3).join(' ')} {Math.round((det.confidence || 0) * 100)}%
                                     </text>
                                   </g>
                                 ))}
@@ -1548,15 +1554,60 @@ export default function ProductCatalog() {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Product Image */}
+                  {/* Product Image with Bounding Box Detections */}
                   <div>
-                    <div className="aspect-square bg-gray-100 dark:bg-gray-700 rounded-lg flex items-center justify-center mb-4">
+                    <div className="relative aspect-square bg-gray-100 dark:bg-gray-900 rounded-lg flex items-center justify-center mb-4 overflow-hidden border border-gray-200 dark:border-gray-700">
                       {selectedProduct.images && selectedProduct.images.length > 0 ? (
-                        <img
-                          src={selectedProduct.images[0]}
-                          alt={selectedProduct.name}
-                          className="w-full h-full object-cover rounded-lg"
-                        />
+                        <>
+                          <img
+                            src={selectedProduct.images[0]}
+                            alt={selectedProduct.name}
+                            className="w-full h-full object-contain rounded-lg"
+                          />
+                          {(selectedProduct as any).imageSize?.width > 0 &&
+                            (selectedProduct as any).imageSize?.height > 0 &&
+                            ((selectedProduct as any).detections || (selectedProduct as any).attributes?.detections || []).length > 0 && (
+                              <svg
+                                viewBox={`0 0 ${(selectedProduct as any).imageSize.width} ${(selectedProduct as any).imageSize.height}`}
+                                preserveAspectRatio="xMidYMid meet"
+                                className="absolute inset-0 w-full h-full pointer-events-none"
+                              >
+                                {((selectedProduct as any).detections || (selectedProduct as any).attributes?.detections || []).slice(0, 6).map((det: any, idx: number) => {
+                                  const iw = (selectedProduct as any).imageSize.width;
+                                  const ih = (selectedProduct as any).imageSize.height;
+                                  return (
+                                    <g key={idx}>
+                                      <rect
+                                        x={det.bbox.x1}
+                                        y={det.bbox.y1}
+                                        width={det.bbox.width}
+                                        height={det.bbox.height}
+                                        fill="none"
+                                        stroke={det.colorHex || '#7c3aed'}
+                                        strokeWidth={Math.max(2, iw * 0.008)}
+                                      />
+                                      <rect
+                                        x={det.bbox.x1}
+                                        y={Math.max(0, det.bbox.y1 - ih * 0.09)}
+                                        width={Math.max(0, Math.min(iw - det.bbox.x1, Math.max(det.bbox.width, iw * 0.5)))}
+                                        height={ih * 0.09}
+                                        fill={det.colorHex || '#7c3aed'}
+                                      />
+                                      <text
+                                        x={det.bbox.x1 + 4}
+                                        y={Math.max(ih * 0.065, det.bbox.y1 - ih * 0.025)}
+                                        fill="#ffffff"
+                                        fontSize={Math.max(12, ih * 0.05)}
+                                        fontWeight="600"
+                                      >
+                                        {String(det.class || '').split(' ').slice(0, 3).join(' ')} {Math.round((det.confidence || 0) * 100)}%
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+                              </svg>
+                            )}
+                        </>
                       ) : (
                         <Package className="h-16 w-16 text-gray-400" />
                       )}
