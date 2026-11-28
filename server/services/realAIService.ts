@@ -711,23 +711,31 @@ export async function processDocumentWithRealAI(
                     ? fileBuffer
                     : await sharp(fileBuffer).rotate().png().toBuffer();
                 const payloadMime = mimeType === 'application/pdf' ? 'application/pdf' : 'image/png';
-                for (const model of ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']) {
-                    const geminiRes = await fetch(
-                        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
-                        {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                contents: [{
-                                    parts: [
-                                        { text: 'Transcribe every line of readable text from this Indian business document (GST, PAN, Udyam, FSSAI, Shop License, Bank Proof) verbatim, preserving labels and values.' },
-                                        { inline_data: { mime_type: payloadMime, data: payloadBuffer.toString('base64') } },
-                                    ],
-                                }],
-                                generationConfig: { temperature: 0 },
-                            }),
-                        }
-                    );
+                for (const model of ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite']) {
+                    const ctrl = new AbortController();
+                    const timer = setTimeout(() => ctrl.abort(), 20000);
+                    let geminiRes: Response;
+                    try {
+                        geminiRes = await fetch(
+                            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+                            {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    contents: [{
+                                        parts: [
+                                            { text: 'Transcribe every line of readable text from this Indian business document (GST, PAN, Udyam, FSSAI, Shop License, Bank Proof) verbatim, preserving labels and values.' },
+                                            { inline_data: { mime_type: payloadMime, data: payloadBuffer.toString('base64') } },
+                                        ],
+                                    }],
+                                    generationConfig: { temperature: 0 },
+                                }),
+                                signal: ctrl.signal as any,
+                            }
+                        );
+                    } finally {
+                        clearTimeout(timer);
+                    }
                     if (geminiRes.ok) {
                         const gData: any = await geminiRes.json();
                         const candidateText = gData?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('\n').trim();

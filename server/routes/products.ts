@@ -596,7 +596,7 @@ export const generateProducts: RequestHandler = async (req, res) => {
             if (!productBrand && visionResult?.attributes?.brand) {
               productBrand = String(visionResult.attributes.brand);
             }
-            if (!productBrand && !visionResult?.engines?.includes('cloud-vision')) {
+            if (!productBrand && !visionResult?.engines?.includes('cloud-vision') && (visionResult?.engines?.includes('yolov11') || process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY)) {
               const ocrRes = await processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE');
               if (ocrRes?.success && ocrRes.rawText) {
                 const candidate = extractBrandCandidate(ocrRes.rawText, visionResult.productName || '');
@@ -951,7 +951,7 @@ export const analyzeBatchImages: RequestHandler = async (req, res) => {
           if (visionResult && visionResult.success) {
             detectedName = visionResult.productName || "";
             detectedBrand = visionResult.attributes?.brand || "";
-            if (!detectedBrand && !visionResult.engines?.includes('cloud-vision')) {
+            if (!detectedBrand && !visionResult.engines?.includes('cloud-vision') && (visionResult.engines?.includes('yolov11') || process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY)) {
               const ocrResult = await processDocumentWithEnhancedOCR(image.buffer, image.mimetype, 'PRODUCT_IMAGE');
               detectedBrand = extractBrandCandidate(ocrResult?.rawText || '', detectedName);
             }

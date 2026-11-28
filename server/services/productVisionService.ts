@@ -308,44 +308,79 @@ async function getMobilenet() {
     return mobilenetPromise;
 }
 
-async function toTensor(imageBuffer: Buffer, size: number): Promise<{ tf: any; tensor: any } | null> {
+interface TensorPrep {
+    tf: any;
+    tensor: any;
+    imgW: number;
+    imgH: number;
+    scale: number;
+    padX: number;
+    padY: number;
+}
+
+async function toTensor(imageBuffer: Buffer, size: number): Promise<TensorPrep | null> {
     const tf = await getTf();
     if (!tf) return null;
     try {
+        const meta = await sharp(imageBuffer).metadata();
+        const imgW = meta.width || size;
+        const imgH = meta.height || size;
+        const scale = Math.min(size / imgW, size / imgH);
+        const fitW = Math.round(imgW * scale);
+        const fitH = Math.round(imgH * scale);
+        const padX = Math.floor((size - fitW) / 2);
+        const padY = Math.floor((size - fitH) / 2);
+
         const raw = await sharp(imageBuffer)
-            .resize(size, size, { fit: 'cover' })
+            .rotate()
+            .resize(size, size, { fit: 'contain', background: { r: 255, g: 255, b: 255 } })
             .removeAlpha()
             .raw()
             .toBuffer();
-        return { tf, tensor: tf.tensor3d(new Uint8Array(raw), [size, size, 3]) };
+        return {
+            tf,
+            tensor: tf.tensor3d(new Uint8Array(raw), [size, size, 3]),
+            imgW,
+            imgH,
+            scale,
+            padX,
+            padY,
+        };
     } catch {
         return null;
     }
 }
 
-async function runCocoSsd(imageBuffer: Buffer): Promise<Detection[]> {
+async function runCocoSsd(imageBuffer: Buffer): Promise<{ detections: Detection[]; imageSize?: { width: number; height: number } }> {
     const model = await getCocoSsd();
     const prepared = await toTensor(imageBuffer, 300);
-    if (!model || !prepared) return [];
+    if (!model || !prepared) return { detections: [] };
 
+    const { imgW, imgH, scale, padX, padY } = prepared;
     try {
         const results: any[] = await model.detect(prepared.tensor, 0.35);
-        return (results || [])
+        const detections = (results || [])
             .filter(r => r?.class && r?.score >= 0.35)
-            .map(r => ({
-                class: String(r.class),
-                confidence: Math.round(Number(r.score) * 10000) / 10000,
-                bbox: {
-                    x1: Math.round(r.bbox[0]), y1: Math.round(r.bbox[1]),
-                    x2: Math.round(r.bbox[0] + r.bbox[2]), y2: Math.round(r.bbox[1] + r.bbox[3]),
-                    width: Math.round(r.bbox[2]), height: Math.round(r.bbox[3]),
-                },
-                source: 'coco-ssd' as const,
-            }))
+            .map(r => {
+                const bx1 = Math.max(0, Math.round((r.bbox[0] - padX) / scale));
+                const by1 = Math.max(0, Math.round((r.bbox[1] - padY) / scale));
+                const bx2 = Math.min(imgW, Math.round((r.bbox[0] + r.bbox[2] - padX) / scale));
+                const by2 = Math.min(imgH, Math.round((r.bbox[1] + r.bbox[3] - padY) / scale));
+                return {
+                    class: String(r.class),
+                    confidence: Math.round(Number(r.score) * 10000) / 10000,
+                    bbox: {
+                        x1: bx1, y1: by1, x2: bx2, y2: by2,
+                        width: Math.max(10, bx2 - bx1), height: Math.max(10, by2 - by1),
+                    },
+                    source: 'coco-ssd' as const,
+                };
+            })
             .sort((a, b) => b.confidence - a.confidence)
             .slice(0, 10);
+        return { detections, imageSize: { width: imgW, height: imgH } };
     } catch {
-        return [];
+        return { detections: [] };
     } finally {
         prepared.tensor.dispose();
     }
@@ -802,18 +837,28 @@ export async function analyzeProductImage(
 
         // Only load TF.js fallbacks if both YOLOv11 and Cloud Vision produced nothing
         if (detections.length === 0 && classificationTop5.length === 0) {
-            const [coco, mobile] = await Promise.all([
+            const [cocoRes, mobile] = await Promise.all([
                 runCocoSsd(imageBuffer),
                 runMobilenet(imageBuffer),
             ]);
-            if (coco.length) {
+            if (cocoRes.imageSize && !imageSize) {
+                imageSize = cocoRes.imageSize;
+            }
+            if (cocoRes.detections.length) {
                 engines.push('coco-ssd');
-                detections.push(...coco);
+                detections.push(...cocoRes.detections);
             }
             if (mobile.length) {
                 engines.push('mobilenet');
                 classificationTop5.push(...mobile.map(m => ({ class: m.class, confidence: m.confidence })));
             }
+        }
+
+        if (!imageSize) {
+            try {
+                const m = await sharp(imageBuffer).metadata();
+                if (m.width && m.height) imageSize = { width: m.width, height: m.height };
+            } catch { /* ignore */ }
         }
 
         if (colorPalette.length === 0) {
@@ -863,6 +908,11 @@ export async function analyzeProductImage(
             chosenLabel = bestRetailCls.class.split(',')[0].trim();
             chosenConf = Math.max(bestRetailCls.confidence, 0.55);
             mapped = mapDetection(bestRetailCls.class);
+            // Replace misleading COCO box label (e.g. "snowboard" -> "Running Shoe") for clean UI display
+            detections = detections.map((d, idx) => idx === 0
+                ? { ...d, class: humanize(chosenLabel), confidence: chosenConf, source: 'mobilenet' as const }
+                : d
+            );
         } else {
             chosenLabel = bestBox.class;
             chosenConf = bestBox.confidence;
@@ -924,9 +974,30 @@ export async function analyzeProductImage(
     const colorNames = colorPalette.map(c => c.name);
     const primaryColor = colorPalette[0] || null;
 
+    if (detections.length === 0 && productName && imageSize) {
+        detections.push({
+            class: productName,
+            confidence: Math.round(confidence * 10000) / 10000,
+            bbox: {
+                x1: Math.round(imageSize.width * 0.1),
+                y1: Math.round(imageSize.height * 0.1),
+                x2: Math.round(imageSize.width * 0.9),
+                y2: Math.round(imageSize.height * 0.9),
+                width: Math.round(imageSize.width * 0.8),
+                height: Math.round(imageSize.height * 0.8),
+            },
+            source: engines.includes('yolov11') ? 'yolov11' : 'mobilenet',
+            color: primaryColor?.name,
+            colorHex: primaryColor?.hex,
+        });
+    }
+
     const detectedObjects = [
         ...new Set([
-            ...detections.map(d => humanize(d.class)),
+            ...(productName ? [productName] : []),
+            ...detections
+                .filter(d => !COCO_SUSPICIOUS_FOR_RETAIL.has(normalizeLabel(d.class)) || normalizeLabel(d.class) === normalizeLabel(productName))
+                .map(d => humanize(d.class)),
             ...classificationTop5.slice(0, 2).filter(c => c.confidence >= 0.25).map(c => humanize(c.class.split(',')[0])),
         ]),
     ].slice(0, 6);
